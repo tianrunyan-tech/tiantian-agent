@@ -3,7 +3,7 @@
 //
 // 【层】Utilities（工具函数）
 // 【职责】日期和时间：日期键、星期、口语化时间、连续天数 / 累计次数计算、
-//         从中文自由文本里解析时间和频率。
+//         招聘帖发布时间的口语化。
 // ──────────────────────────────────────────────────────────────
 
 import Foundation
@@ -141,47 +141,5 @@ enum TimeUtil {
 
     static func timesPracticed(_ videoId: String, _ rec: [String: DayRecord]?) -> Int {
         (rec ?? [:]).values.filter { $0.done.contains(videoId) }.count
-    }
-
-    /// 「早上8点」「20:30」「晚上七点半」→ "HH:mm"
-    static func parseTime(_ text: String) -> String? {
-        var t = text
-        let digits: [Character: String] = ["零": "0", "一": "1", "二": "2", "两": "2", "三": "3", "四": "4", "五": "5", "六": "6", "七": "7", "八": "8", "九": "9"]
-        // 汉字数字 → 阿拉伯数字：三十 → 30，十五 → 15，二十五 → 25，十 → 10
-        var out = ""
-        let chars = Array(t)
-        for (i, ch) in chars.enumerated() {
-            if ch == "十" {
-                let prevIsDigit = i > 0 && digits[chars[i - 1]] != nil
-                let nextIsDigit = i + 1 < chars.count && digits[chars[i + 1]] != nil
-                out += prevIsDigit ? (nextIsDigit ? "" : "0") : (nextIsDigit ? "1" : "10")
-            } else if let d = digits[ch] {
-                out += d
-            } else {
-                out.append(ch)
-            }
-        }
-        t = out
-        var h: Int, m: Int
-        if let r = t.range(of: #"(\d{1,2})\s*[:：]\s*(\d{2})"#, options: .regularExpression) {
-            let p = t[r].components(separatedBy: CharacterSet(charactersIn: ":：")).map { Int($0.trimmingCharacters(in: .whitespaces)) ?? -1 }
-            h = p[0]; m = p[1]
-        } else if let r = t.range(of: #"(\d{1,2})\s*[点時时](半|\d{1,2})?"#, options: .regularExpression) {
-            let s = String(t[r])
-            let nums = s.components(separatedBy: CharacterSet.decimalDigits.inverted).filter { !$0.isEmpty }.compactMap { Int($0) }
-            h = nums.first ?? -1
-            m = s.contains("半") ? 30 : (nums.count > 1 ? nums[1] : 0)
-        } else { return nil }
-        if t.range(of: "下午|晚上|傍晚|夜里|晚", options: .regularExpression) != nil, h < 12 { h += 12 }
-        if t.contains("中午"), h < 11 { h += 12 }
-        guard (0...23).contains(h), (0...59).contains(m) else { return nil }
-        return String(format: "%02d:%02d", h, m)
-    }
-
-    static func parseDays(_ text: String) -> [Int]? {
-        if text.range(of: "工作日|周一到周五|上班", options: .regularExpression) != nil { return workdays }
-        if text.range(of: "周末|双休|休息日", options: .regularExpression) != nil { return weekend }
-        if text.range(of: "每天|天天|每日|都", options: .regularExpression) != nil { return allDays }
-        return nil
     }
 }

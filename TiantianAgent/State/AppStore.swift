@@ -158,11 +158,4 @@ final class AppStore: ObservableObject {
             if self?.toast == text { self?.toast = nil }
         }
     }
-
-    func resetAll() {
-        state = AppState()
-        path = []
-        tab = .chat
-        ReminderService.shared.reschedule(goals: [])
-    }
 }

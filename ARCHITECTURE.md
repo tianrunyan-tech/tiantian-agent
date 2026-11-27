@@ -106,7 +106,7 @@ TiantianAgent/
 ├─ UI/                         界面（Agent 的「身体」，不含业务判断）
 │  ├─ Design/                    设计 token、字体、通用组件
 │  └─ Screens/                   对话（含岗位卡）、目标、目标详情、挑视频、跟进详情、岗位详情
-├─ Utilities/TimeUtil.swift    日期时间、连续天数、中文时间解析
+├─ Utilities/TimeUtil.swift    日期时间、连续天数、口语化时间
 └─ Resources/Fonts/            Plus Jakarta Sans、Noto Sans SC
 ```
 
