@@ -54,15 +54,30 @@ extension AgentActions {
         return m.id
     }
 
-    /// 用户直接打字作答后，之前的选项整体失效
+    /// 用户直接打字作答后，之前的选项 / 问题卡整体失效
     func closePendingOptions() {
         guard let id = store.state.pendingOptionId else { return }
         store.update(id) { k in
             if case let .options(p, o, picked, _, purpose, g) = k, picked == nil {
                 k = .options(prompt: p, options: o, picked: nil, closed: true, purpose: purpose, goalId: g)
             }
+            if case var .form(f) = k, !f.submitted {
+                f.closed = true
+                k = .form(f)
+            }
         }
         store.state.pendingOptionId = nil
+    }
+
+    /// 问题卡 + 卡片前的定稿开场白（产品确定的原话，只替换视频个数和问题个数）
+    func askQuestions(_ questions: [FormCard.Question], videoCount: Int?) {
+        closePendingOptions()
+        let what = videoCount.map { $0 == 1 ? "这个视频" : "这 \($0) 个视频" } ?? "这几个视频"
+        let how = questions.count == 1 ? "还有个问题" : "还有几个问题"
+        say("好～\(what)我记下了，\(how)想跟你确认一下，可以直接选，也可以用语音或文字告诉我～")
+        let m = ChatMessage(kind: .form(FormCard(questions: questions)))
+        store.pushMessage(m)
+        store.state.pendingOptionId = m.id
     }
 
     func showGoalCard(_ id: String) {

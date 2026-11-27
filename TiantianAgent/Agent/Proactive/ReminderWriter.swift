@@ -26,7 +26,9 @@ enum ReminderWriter {
 
     struct Facts {
         var scenario: Scenario
-        var period: String          // 今早 / 中午 / 下午 / 今晚
+        var period: String          // 今早 / 中午 / 下午 / 今晚（按练习时间算）
+        var practiceTime: String    // 练习时间 HH:MM
+        var minutesUntil: Int       // 离练习时间还有几分钟（≤0 表示已经到点或过了）
         var videos: [Video]
         var totalMinutes: Int
         var dayNumber: Int          // 今天练完是第几次（累计）
@@ -52,8 +54,11 @@ enum ReminderWriter {
         let streakIfDone = streakBefore + 1
         let totalBefore = rec.filter { $0.key != today && !$0.value.done.isEmpty }.count
         let milestones: [Int: String] = [3: "连续 3 天", 7: "连续一周", 14: "连续两周", 21: "连续 21 天", 30: "连续一个月", 50: "连续 50 天", 100: "连续 100 天"]
-        let h = TimeUtil.cal.component(.hour, from: now)
-        let period = h < 11 ? "今早" : h < 13 ? "中午" : h < 18 ? "下午" : "今晚"
+        let ph = TimeUtil.split(g.time).h
+        let period = ph < 11 ? "今早" : ph < 13 ? "中午" : ph < 18 ? "下午" : "今晚"
+        let (pH, pM) = TimeUtil.split(g.time)
+        let nowMin = TimeUtil.cal.component(.hour, from: now) * 60 + TimeUtil.cal.component(.minute, from: now)
+        let minutesUntil = postponed ? 0 : pH * 60 + pM - nowMin
         let vids = videoIds.compactMap(Library.video)
         let feelings = rec.keys.sorted(by: >).compactMap { rec[$0]?.feeling }.prefix(3)
         // 昨天本该练、却没练也没主动跳过 → 断了
@@ -61,7 +66,7 @@ enum ReminderWriter {
         let hadHistory = totalBefore > 0
         let broke = hadHistory && streakBefore == 0
         return Facts(
-            scenario: g.scenario ?? .fitness, period: period, videos: vids, totalMinutes: vids.map(\.minutes).reduce(0, +),
+            scenario: g.scenario ?? .fitness, period: period, practiceTime: g.time, minutesUntil: minutesUntil, videos: vids, totalMinutes: vids.map(\.minutes).reduce(0, +),
             dayNumber: totalBefore + 1, streakBefore: streakBefore, streakIfDone: streakIfDone,
             milestone: milestones[streakIfDone], brokeStreak: broke,
             skippedYesterday: ydRec?.skipped == true, postponed: postponed,
@@ -75,6 +80,7 @@ enum ReminderWriter {
         return """
         目标：\(f.goalTitle)
         时段：\(f.period)
+        练习时间：\(f.practiceTime)；minutes_until：\(f.minutesUntil)
         今天的视频（\(f.videos.count) 个，共 \(f.totalMinutes) 分钟）：
         \(vids)
         day_number：\(f.dayNumber)
@@ -107,7 +113,9 @@ enum ReminderWriter {
         let single = f.videos.count == 1
         let open = f.postponed
             ? "半小时到了，现在开始刚好，今天 \(f.totalMinutes) 分钟。"
-            : "到时间啦，\(f.period)的 \(f.totalMinutes) 分钟燃脂跟练开始！"
+            : f.minutesUntil > 0
+                ? "还有 \(f.minutesUntil) 分钟就到\(f.period)的 \(f.totalMinutes) 分钟燃脂跟练啦！"
+                : "到时间啦，\(f.period)的 \(f.totalMinutes) 分钟燃脂跟练开始！"
         let ready = single ? "视频帮你准备好啦：" : "\(f.videos.count) 个视频已经帮你准备好了，每完成 1 个就点一下打卡："
         let tip: String
         if single, let v = f.videos.first {

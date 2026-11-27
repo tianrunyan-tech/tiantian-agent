@@ -18,7 +18,7 @@ enum ToolDefs {
 
     /// 终结类工具：放出一张需要天天操作的卡片，卡片前的话由工具按定稿文案自己说。
     /// 执行后本轮立刻结束（AgentBrain 不再请求模型），等天天操作后以【App 事件】继续。
-    static let endsTurn: Set<String> = ["show_connect_card", "show_video_results"]
+    static let endsTurn: Set<String> = ["show_connect_card", "show_video_results", "ask_questions", "create_goal"]
 }
 
 extension AgentActions {
@@ -66,16 +66,31 @@ extension AgentActions {
             ask(input["question"]?.string ?? "", opts)
             return ["ok": true, "note": waitHint]
 
+        case "ask_questions":
+            let qs: [FormCard.Question] = (input["questions"]?.array ?? []).compactMap { q in
+                guard let title = q["question"]?.string, let opts = q["options"]?.stringArray, (2...3).contains(opts.count) else { return nil }
+                return FormCard.Question(title: title, options: opts)
+            }
+            guard (1...3).contains(qs.count) else { throw ToolError(message: "questions 需要 1–3 个，每个 2–3 个选项") }
+            askQuestions(qs, videoCount: input["video_count"]?.int)
+            return ["ok": true, "note": waitHint]
+
         case "create_goal":
             if let existing = store.fitnessGoal {
                 throw ToolError(message: "已经有健身目标「\(existing.title)」(goal_id=\(existing.id))，请用 update_goal 修改")
             }
             let g = try createGoal(title: input["title"]?.string, days: input["days"]?.intArray ?? [],
                                    time: input["time"]?.string ?? "", videoIds: input["video_ids"]?.stringArray ?? [],
-                                   mode: TrainMode(rawValue: input["mode"]?.string ?? "") ?? .rotate)
+                                   // 2 个及以下视频不问「怎么练」，固定每次一个轮着来
+                                   mode: (input["video_ids"]?.stringArray?.count ?? 0) <= 2 ? .rotate
+                                       : TrainMode(rawValue: input["mode"]?.string ?? "") ?? .rotate)
+            // 定稿的确认语：从哪天开始、哪几天、几点练、提前几分钟叫
+            let (h, _) = TimeUtil.split(g.time)
+            let start = TimeUtil.relativeDay(TimeUtil.date(g.startDate))
+            say("建好啦～从\(start)起，\(TimeUtil.daysLabel(g.days))\(TimeUtil.period(h)) \(TimeUtil.spoken(g.time, withPeriod: false))练，我会提前 \(TimeUtil.remindLead) 分钟在这里叫你，把当天要练的视频直接发给你。")
             showGoalCard(g.id)
-            return ["ok": true, "goal_id": g.id, "title": g.title, "first_reminder_date": g.startDate,
-                    "first_reminder_relative": TimeUtil.relativeDay(TimeUtil.date(g.startDate)), "note": "目标卡已显示"]
+            return ["ok": true, "goal_id": g.id, "title": g.title, "first_practice_date": g.startDate,
+                    "note": "确认语和目标卡已显示。本轮到此结束：不要再输出任何文字。"]
 
         case "update_goal":
             guard let id = input["goal_id"]?.string else { throw ToolError(message: "缺少 goal_id") }

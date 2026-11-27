@@ -100,7 +100,7 @@ final class AppStore: ObservableObject {
 
     static func isCard(_ k: MessageKind) -> Bool {
         switch k {
-        case .connect, .results, .options, .goal: return true
+        case .connect, .results, .options, .goal, .form: return true
         default: return false
         }
     }

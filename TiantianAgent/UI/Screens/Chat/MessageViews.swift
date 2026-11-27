@@ -112,6 +112,8 @@ private struct ElementView: View {
             OptionsBubble(id: el.msg.id, prompt: prompt, options: options, picked: picked, closed: closed, corners: corners)
         case .goal(let goalId):
             GoalCard(goalId: goalId, corners: corners)
+        case .form(let f):
+            FormBubble(id: el.msg.id, form: f, corners: corners)
         case .reminder(let r):
             if el.carousel { ReminderVideos(id: el.msg.id, reminder: r) } else { ReminderBubble(id: el.msg.id, reminder: r, corners: corners) }
         case .error(let text):
@@ -364,6 +366,60 @@ private struct OptionsBubble: View {
                 }
             }
             .animation(.easeOut(duration: 0.2), value: picked)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 16)
+        .bubble(T.surface, corners)
+        .modifier(MaxWidth(fraction: 0.94, alignment: .leading, fill: true))
+    }
+}
+
+// MARK: - 问题卡（一个气泡里 1–3 个问题）
+
+/// 选项样式和 OptionsBubble 一致：未选虚线框，选中实线框 + 右侧深色对勾圆。
+/// 提交前可以改选；每个问题都选完后自动提交，未选的项变灰。天天直接打字回答，整张卡变灰。
+private struct FormBubble: View {
+    @EnvironmentObject var agent: AgentController
+    let id: String
+    let form: FormCard
+    let corners: Corners
+
+    var body: some View {
+        let locked = form.submitted || form.closed
+        VStack(alignment: .leading, spacing: 18) {
+            ForEach(Array(form.questions.enumerated()), id: \.offset) { q, question in
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(question.title).appText(15.5, lineHeight: 1.6).foregroundStyle(T.ink)
+                    VStack(spacing: 8) {
+                        ForEach(Array(question.options.enumerated()), id: \.offset) { i, o in
+                            let sel = question.picked == i
+                            let dim = locked && !sel
+                            Button { agent.pickFormOption(id, question: q, option: i) } label: {
+                                HStack {
+                                    Text(o).font(.app(15)).foregroundStyle(dim ? T.muted : T.ink).multilineTextAlignment(.leading)
+                                    Spacer(minLength: 8)
+                                    if sel {
+                                        Circle().fill(T.primary).frame(width: 30, height: 30)
+                                            .overlay { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(.white) }
+                                            .transition(.scale.combined(with: .opacity))
+                                    }
+                                }
+                                .padding(.leading, 14).padding(.trailing, 8)
+                                .frame(minHeight: 48)
+                                .contentShape(Rectangle())
+                                .overlay {
+                                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                        .strokeBorder(sel ? T.ink : T.dashed, style: sel ? StrokeStyle(lineWidth: 1.5) : StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                                }
+                            }
+                            .buttonStyle(PressableStyle())
+                            .disabled(locked)
+                            .accessibilityAddTraits(sel ? .isSelected : [])
+                        }
+                    }
+                    .animation(.easeOut(duration: 0.2), value: question.picked)
+                }
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 16)

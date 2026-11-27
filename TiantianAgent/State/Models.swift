@@ -89,7 +89,23 @@ enum MessageKind: Codable, Equatable {
     case options(prompt: String, options: [String], picked: Int?, closed: Bool, purpose: OptionPurpose, goalId: String?)
     case goal(goalId: String)
     case reminder(Reminder)
+    case form(FormCard)
     case error(String)
+}
+
+/// 问题卡：一个气泡里放 1–3 个问题，每个问题 2–3 个选项。
+/// 天天把每个问题都选完后，答案合成一条用户消息自动发出；也可以不选、直接打字回答。
+struct FormCard: Codable, Equatable {
+    struct Question: Codable, Equatable {
+        var title: String
+        var options: [String]
+        var picked: Int?
+    }
+    var questions: [Question]
+    var submitted = false
+    /// 天天直接打字回答了 → 整张卡失效
+    var closed = false
+    var allAnswered: Bool { questions.allSatisfy { $0.picked != nil } }
 }
 
 struct ChatMessage: Codable, Identifiable, Equatable {

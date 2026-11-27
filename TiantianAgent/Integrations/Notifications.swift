@@ -26,11 +26,11 @@ final class ReminderService: NSObject, UNUserNotificationCenterDelegate {
     func reschedule(goals: [Goal]) {
         center.removeAllPendingNotificationRequests()
         for g in goals where g.kind == .fitness {
-            let (h, m) = TimeUtil.split(g.time)
+            let (h, m) = TimeUtil.split(TimeUtil.remindTime(g.time))   // 练习时间前 5 分钟
             for d in g.days {
                 let content = UNMutableNotificationContent()
                 content.title = "天天的个人助理"
-                content.body = "到「\(g.title)」时间了，今天的视频已经发到对话里。"
+                content.body = "还有 \(TimeUtil.remindLead) 分钟就到「\(g.title)」时间啦，今天的视频已经发到对话里～"
                 content.sound = .default
                 var dc = DateComponents()
                 dc.weekday = d + 1

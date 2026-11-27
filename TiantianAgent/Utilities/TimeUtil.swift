@@ -34,6 +34,16 @@ enum TimeUtil {
         return String(format: "%02d:%02d", c.hour!, c.minute!)
     }
 
+    /// 提醒比练习时间提前几分钟
+    static let remindLead = 5
+
+    /// 练习时间 → 提醒时间（提前 remindLead 分钟；跨到前一天时按 00:00 算）
+    static func remindTime(_ practice: String) -> String {
+        let (h, m) = split(practice)
+        let total = max(0, h * 60 + m - remindLead)
+        return String(format: "%02d:%02d", total / 60, total % 60)
+    }
+
     static func split(_ t: String) -> (h: Int, m: Int) {
         let p = t.split(separator: ":").compactMap { Int($0) }
         return (p.first ?? 7, p.count > 1 ? p[1] : 0)

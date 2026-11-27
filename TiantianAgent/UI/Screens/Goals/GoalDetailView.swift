@@ -73,7 +73,7 @@ struct GoalDetailView: View {
 
     private func description(_ g: Goal) -> String {
         let vids = g.videoIds.compactMap(Library.video)
-        let head = "\(TimeUtil.daysLabel(g.days))\(TimeUtil.optionTime(g.time)) 提醒你，"
+        let head = "\(TimeUtil.daysLabel(g.days))\(TimeUtil.optionTime(g.time)) 练，提前 \(TimeUtil.remindLead) 分钟提醒你，"
         if vids.count == 1 { return head + "每次练「\(vids[0].title)」，\(vids[0].minutes) 分钟。" }
         if g.mode == .all { return head + "每次把 \(vids.count) 个视频连着练完，共约 \(vids.map(\.minutes).reduce(0, +)) 分钟。" }
         let mins = vids.map(\.minutes)

@@ -40,6 +40,26 @@ final class AgentController: ObservableObject {
         Task { await brain.onOptionPicked(messageId: id, index: index, label: opts[index]) }
     }
 
+    /// 问题卡里点了某个选项。可以改选；每个问题都选完后，答案合成一条用户消息发给 Agent
+    func pickFormOption(_ id: String, question q: Int, option i: Int) {
+        guard !store.agentBusy, let m = store.message(id), case var .form(f) = m.kind,
+              !f.submitted, !f.closed, f.questions.indices.contains(q) else { return }
+        f.questions[q].picked = i
+        store.update(id) { $0 = .form(f) }
+        guard f.allAnswered else { return }
+        // 稍等一下再发，让天天看到最后一个选中的状态
+        Task {
+            try? await Task.sleep(nanoseconds: 350_000_000)
+            guard let cur = store.message(id), case var .form(g) = cur.kind, g.allAnswered, !g.submitted else { return }
+            g.submitted = true
+            store.update(id) { $0 = .form(g) }
+            store.state.pendingOptionId = nil
+            let answer = g.questions.compactMap { q in q.picked.map { q.options[$0] } }.joined(separator: "，")
+            store.push(.text(role: .user, text: answer))
+            await brain.onOptionPicked(messageId: id, index: 0, label: answer)
+        }
+    }
+
     /// TODO: 换成真实的小红书授权（OAuth / 读取收藏夹）
     func connect(_ id: String) {
         store.update(id) { $0 = .connect(.connecting) }

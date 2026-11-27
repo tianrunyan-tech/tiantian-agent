@@ -87,7 +87,7 @@ extension AgentController {
         let today = TimeUtil.key(now)
         let hm = TimeUtil.hhmm(now)
         for g in store.state.goals where g.kind == .fitness {
-            guard today >= g.startDate, TimeUtil.isScheduled(g, now), hm >= g.time, store.state.lastReminded[g.id] != today else { continue }
+            guard today >= g.startDate, TimeUtil.isScheduled(g, now), hm >= TimeUtil.remindTime(g.time), store.state.lastReminded[g.id] != today else { continue }
             store.state.lastReminded[g.id] = today
             pushReminder(g.id)
         }

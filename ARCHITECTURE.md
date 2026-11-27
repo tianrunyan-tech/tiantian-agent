@@ -84,7 +84,7 @@ TiantianAgent/
 │  │  ├─ REMINDER.md               到点提醒的通用规则
 │  │  └─ MEMORY_UPKEEP.md          后台记忆整理
 │  └─ Tools/
-│     └─ tools.json                给模型的 14 个工具定义
+│     └─ tools.json                给模型的 15 个工具定义
 │
 ├─ State/                      数据与状态
 │  ├─ AppStore.swift             唯一数据源，自动存盘
@@ -110,7 +110,7 @@ TiantianAgent/
 
 1. **ChatView** 把文字交给 `AgentController.send()`，对话里先显示用户气泡。
 2. **AgentBrain** 往对话历史里追加一条 user 消息，内容是 `<context>`（实时状态）加上用户原话。
-3. 带上 system prompt（SOUL + AGENTS + 场景手册）和 14 个工具请求模型。
+3. 带上 system prompt（SOUL + AGENTS + 场景手册）和 15 个工具请求模型。
 4. 模型判断这是健身场景，按 `fitness.chat.md` 的流程，发现还没连小红书，于是说一句话，然后调用 `show_connect_card`。
 5. **ToolRegistry** 把调用分发给 `AgentActions.showConnectCard()`，卡片先暂存，工具结果「已显示，请等用户操作」回传给模型。
 6. 模型不再调工具，这一轮结束。暂存的卡片放到文字下面。
@@ -156,11 +156,12 @@ TiantianAgent/
 
 ---
 
-## 7. 工具（14 个）
+## 7. 工具（15 个）
 
 | 类别 | 工具 | 说明 |
 |---|---|---|
 | 展示 | `ask_options` | 气泡里放 2–3 个选项 |
+| 展示 | `ask_questions` | 一个气泡里问 1–3 个问题；全部选完后答案合成一条消息发出，也可以直接打字回答 |
 | 展示 | `show_goal_card` | 显示目标卡 |
 | 目标 | `create_goal` / `update_goal` / `delete_goal` | 删除需天天在弹窗里确认 |
 | 目标 | `get_progress` | 连续天数、累计次数、最近 14 天 |
@@ -169,7 +170,7 @@ TiantianAgent/
 | 健身 | `record_feeling` | 记录练后感受 |
 
 - **展示类工具**会返回「已显示，请结束本轮」，让模型等用户操作；用户操作后 App 以「【App 事件】」开头的消息继续。
-- **终结类工具**（`ToolDefs.endsTurn`：`show_connect_card`、`show_video_results`）：卡片前那句话是产品定稿的文案，由工具自己说（连接卡只让模型填需求词，结果卡让模型按定稿句式填 `summary`），执行完立刻结束本轮，不再请求模型。这样文案一字不差、顺序固定，模型也没机会在卡片后面多补一句话。
+- **终结类工具**（`ToolDefs.endsTurn`：`show_connect_card`、`show_video_results`、`ask_questions`、`create_goal`）：卡片前那句话是产品定稿的文案，由工具自己说（连接卡只让模型填需求词，结果卡让模型按定稿句式填 `summary`），执行完立刻结束本轮，不再请求模型。这样文案一字不差、顺序固定，模型也没机会在卡片后面多补一句话。
 - **App 直接说的固定文案**：连上小红书后的「连上啦～我去翻翻你的 N 条收藏，稍等哦！」由代码立刻发出，填补搜索收藏的几秒等待。
 - **敏感操作**（删除目标）由 App 弹系统确认框，不靠模型自觉。天天点取消，工具就返回「取消了」，模型照常继续。
 
@@ -178,6 +179,7 @@ TiantianAgent/
 ## 8. 主动行为（Agent 主动找人）
 
 - **触发**：`ReminderEngine.tick()` 每 20 秒、以及 App 回到前台时检查；App 在后台时靠系统通知。
+- **提前 5 分钟**：目标里存的是练习时间，提醒和系统通知在练习时间前 5 分钟发出（`TimeUtil.remindLead`）。
 - **确定性部分由代码负责**：几点提醒、今天练哪个视频、打卡、推迟 30 分钟、今天跳过、连续天数怎么算。
 - **文案交给模型**：`ReminderWriter` 用「REMINDER.md 通用规则 + `<场景>.reminder.md`」作为 system，今天的真实数据作为输入，让模型写提醒。数字只能用给的。
 - **兜底**：请求失败或 8 秒没回来，就用同样结构的模板，保证提醒一定准时出现。
