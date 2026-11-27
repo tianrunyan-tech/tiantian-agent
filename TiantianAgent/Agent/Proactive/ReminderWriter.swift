@@ -54,7 +54,7 @@ enum ReminderWriter {
         if let r = rec[today], !r.done.isEmpty { streakBefore = TimeUtil.streak(g, rec, now: now) - 1 } // 今天已经练过（推迟后）
         let streakIfDone = streakBefore + 1
         let totalBefore = rec.filter { $0.key != today && !$0.value.done.isEmpty }.count
-        let milestones: [Int: String] = [3: "连续 3 天", 7: "连续一周", 14: "连续两周", 21: "连续 21 天", 30: "连续一个月", 50: "连续 50 天", 100: "连续 100 天"]
+        let milestones = TimeUtil.milestones
         let ph = TimeUtil.split(g.time).h
         let period = ph < 11 ? "今早" : ph < 13 ? "中午" : ph < 18 ? "下午" : "今晚"
         let (pH, pM) = TimeUtil.split(g.time)

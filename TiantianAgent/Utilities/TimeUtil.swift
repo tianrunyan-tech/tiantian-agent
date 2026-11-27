@@ -34,6 +34,9 @@ enum TimeUtil {
         return String(format: "%02d:%02d", c.hour!, c.minute!)
     }
 
+    /// 连续天数里程碑（到点提醒和打卡回复共用）
+    static let milestones: [Int: String] = [3: "连续 3 天", 7: "连续一周", 14: "连续两周", 21: "连续 21 天", 30: "连续一个月", 50: "连续 50 天", 100: "连续 100 天"]
+
     /// 提醒比练习时间提前几分钟
     static let remindLead = 5
 

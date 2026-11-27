@@ -563,6 +563,15 @@ private struct ReminderReply: View {
     let messageId: String
     let reminder: Reminder
 
+    /// 打卡后的定稿文案（开头统一「记上啦～」）
+    static func copy(done n: Int, total: Int, streak: Int, isFirst: Bool) -> String {
+        if n < total { return "记上啦，今天练了 \(n) / \(total)，已经算练过了～还想接着练的话，做完再点就好" }
+        if isFirst { return "记上啦～从今天开始就是 Day 1。" }
+        if let m = TimeUtil.milestones[streak] { return "记上啦～已经\(m.replacingOccurrences(of: "连续", with: "连着坚持"))了。" }
+        if total > 1 { return "记上啦～\(total) 个都打卡了，连续 \(streak) 天了。" }
+        return "记上啦～连续 \(streak) 天了。"
+    }
+
     var body: some View {
         let done = store.records(reminder.goalId)[reminder.date]?.done ?? []
         let n = reminder.videoIds.filter(done.contains).count
@@ -570,10 +579,10 @@ private struct ReminderReply: View {
         if n > 0, reminder.alt == nil, let g = store.goal(reminder.goalId) {
             let endOfDay = TimeUtil.addDays(TimeUtil.date(reminder.date), 1).addingTimeInterval(-60)
             let streak = TimeUtil.streak(g, store.records(g.id), now: endOfDay)
-            let text = total == 1 ? "漂亮，连续 \(streak) 天了。"
-                : n == total ? "\(total) 个全部完成，太厉害了。连续 \(streak) 天。"
-                : "记下了，今天已完成 \(n) / \(total)，连续 \(streak) 天。接着练的话，练完再点就好。"
-            let showLink = total == 1 || n == total
+            let allDone = n == total
+            let text = Self.copy(done: n, total: total, streak: streak,
+                                 isFirst: TimeUtil.total(store.records(g.id)) == 1)
+            let showLink = allDone
             HStack(alignment: .firstTextBaseline, spacing: 0) {
                 (Text(text) + Text(showLink ? " " : ""))
                 if showLink {

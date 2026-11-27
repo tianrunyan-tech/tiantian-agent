@@ -64,7 +64,7 @@ extension AgentController {
                 store.typing = true
                 try? await Task.sleep(nanoseconds: 600_000_000)
                 store.typing = false
-                actions.say("好，\(TimeUtil.spoken(TimeUtil.hhmm(at), withPeriod: false)) 我再来叫你。")
+                actions.say("好～\(TimeUtil.spoken(TimeUtil.hhmm(at), withPeriod: false)) 我再来叫你。")
             } else {
                 var rec = store.records(r.goalId)
                 rec[r.date] = DayRecord(done: [], skipped: true)
@@ -76,7 +76,7 @@ extension AgentController {
                 store.typing = false
                 let next = g.map { TimeUtil.nextScheduled($0.days, from: TimeUtil.addDays(Date(), 1)) } ?? TimeUtil.addDays(Date(), 1)
                 let when = g.map { TimeUtil.relativeDay(next) + TimeUtil.period(TimeUtil.split($0.time).h) } ?? "明天"
-                actions.say("好的，今天先休息，\(when)见。")
+                actions.say("好～今天就先休息，\(when)见。")
             }
         }
     }
