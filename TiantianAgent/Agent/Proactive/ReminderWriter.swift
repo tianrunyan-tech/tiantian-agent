@@ -5,7 +5,7 @@
 // 【职责】写到点提醒的文案。
 //         system prompt = REMINDER.md（通用规则）+ <场景>.reminder.md（该场景的写法）
 //         user 输入   = 今天的真实数据（Facts：视频、时长、Day N、连续天数、里程碑、感受、记忆）
-// 【兜底】请求失败或 8 秒没回来 → fallback()，同样结构的模板，数字全部来自数据，
+// 【兜底】请求失败或 25 秒没回来 → fallback()，同样结构的模板，数字全部来自数据，
 //         保证提醒一定准时出现。
 // ──────────────────────────────────────────────────────────────
 
@@ -96,10 +96,10 @@ enum ReminderWriter {
 
     // MARK: 生成
 
-    /// 模型生成，8 秒内没回来就用模板
+    /// 模型生成，25 秒内没回来就用模板（提醒本来就提前 5 分钟发，多等几秒不影响）
     static func write(_ f: Facts) async -> String {
         let task = Task { try await LLMText.complete(system: system(for: f.scenario), user: factsText(f)) }
-        let timeout = Task { try await Task.sleep(nanoseconds: 8_000_000_000); task.cancel() }
+        let timeout = Task { try await Task.sleep(nanoseconds: 25_000_000_000); task.cancel() }
         defer { timeout.cancel() }
         guard let text = try? await task.value else { return fallback(f) }
         // 空行合并成单个换行（和设计样板一致，气泡更紧凑）
