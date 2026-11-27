@@ -39,6 +39,7 @@ enum ReminderWriter {
         var skippedYesterday: Bool
         var postponed: Bool
         var recentFeelings: [String]
+        var recentDiscomfort: [String]   // 最近 3 天天天说过的不舒服（来自 record_feeling 的 note）
         var memory: [String]
         var goalTitle: String
     }
@@ -61,6 +62,9 @@ enum ReminderWriter {
         let minutesUntil = postponed ? 0 : pH * 60 + pM - nowMin
         let vids = videoIds.compactMap(Library.video)
         let feelings = rec.keys.sorted(by: >).compactMap { rec[$0]?.feeling }.prefix(3)
+        // 只看最近 3 天亲口说过的不舒服；长期记忆里的「膝盖不太好」不算「最近不舒服」
+        let recentKeys = (1...3).map { TimeUtil.key(TimeUtil.addDays(now, -$0)) } + [today]
+        let discomfort = recentKeys.compactMap { rec[$0]?.feelingNote }.filter { !$0.isEmpty }
         // 昨天本该练、却没练也没主动跳过 → 断了
         let ydRec = rec[TimeUtil.key(yesterday)]
         let hadHistory = totalBefore > 0
@@ -70,7 +74,7 @@ enum ReminderWriter {
             dayNumber: totalBefore + 1, streakBefore: streakBefore, streakIfDone: streakIfDone,
             milestone: milestones[streakIfDone], brokeStreak: broke,
             skippedYesterday: ydRec?.skipped == true, postponed: postponed,
-            recentFeelings: Array(feelings), memory: store.state.memory.map(\.fact), goalTitle: g.title)
+            recentFeelings: Array(feelings), recentDiscomfort: discomfort, memory: store.state.memory.map(\.fact), goalTitle: g.title)
     }
 
     static func factsText(_ f: Facts) -> String {
@@ -81,12 +85,14 @@ enum ReminderWriter {
         今天的视频：\(f.videos.count) 个，共 \(f.totalMinutes) 分钟（标题和封面在卡片上，不用复述）
         day_number：\(f.dayNumber)
         show_howto：\(f.dayNumber <= 2)
+        show_feeling_options：\(f.dayNumber <= 3)
         截至昨天连续：\(f.streakBefore) 天；今天练完连续：\(f.streakIfDone) 天
         milestone：\(f.milestone ?? "无")
         broke_streak：\(f.brokeStreak)
         skipped_yesterday：\(f.skippedYesterday)
         postponed：\(f.postponed)
         最近的训练感受：\(f.recentFeelings.isEmpty ? "暂无" : f.recentFeelings.joined(separator: "、"))
+        最近 3 天说过的不舒服：\(f.recentDiscomfort.isEmpty ? "无" : f.recentDiscomfort.joined(separator: "；"))
         关于天天的记忆：\(f.memory.isEmpty ? "暂无" : f.memory.joined(separator: "；"))
         """
     }
@@ -125,7 +131,9 @@ enum ReminderWriter {
         else if f.brokeStreak { extra = "欢迎回来，今天接上就好。\n" }
         // 前两次训练才教怎么打卡，之后天天已经会用了
         let howto = f.dayNumber <= 2 ? (single ? "练完在视频下面点一下打卡就好，" : "每完成 1 个就在下面点一下打卡，") : ""
-        let close = "\(howto)\(howto.isEmpty ? "" : "也可以")告诉我感觉怎么样（太轻松 / 刚刚好 / 太累），我帮你记进跟踪表，今天就是 Day \(f.dayNumber)。"
+        // 前三次才列出感受选项，之后天天已经习惯了
+        let options = f.dayNumber <= 3 ? "（太轻松 / 刚刚好 / 太累）" : ""
+        let close = "\(howto)\(howto.isEmpty ? "练完" : "也可以")告诉我感觉怎么样\(options)，我帮你记进跟踪表，今天就是 Day \(f.dayNumber)。"
         return open + "\n" + ready + tip + "\n" + extra + close
     }
 }
