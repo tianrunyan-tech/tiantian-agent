@@ -137,6 +137,45 @@ struct ColorDumbbell: View {
     }
 }
 
+/// 彩色公文包（求职跟进卡），路径来自设计稿 briefcase-color.svg
+struct ColorBriefcase: View {
+    var body: some View {
+        Canvas { ctx, size in
+            let s = size.width / 40
+            func sc(_ p: Path) -> Path { p.applying(CGAffineTransform(scaleX: s, y: s)) }
+            func vgrad(_ p: Path, _ a: UInt32, _ b: UInt32) {
+                let r = p.boundingRect
+                ctx.fill(p, with: .linearGradient(Gradient(colors: [Color(hex: a), Color(hex: b)]),
+                                                  startPoint: CGPoint(x: r.midX, y: r.minY), endPoint: CGPoint(x: r.midX, y: r.maxY)))
+            }
+            // 提手
+            var handle = Path()
+            handle.move(to: CGPoint(x: 15, y: 12.5)); handle.addLine(to: CGPoint(x: 15, y: 10.3))
+            handle.addArc(center: CGPoint(x: 17.8, y: 10.3), radius: 2.8, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
+            handle.addLine(to: CGPoint(x: 22.2, y: 7.5))
+            handle.addArc(center: CGPoint(x: 22.2, y: 10.3), radius: 2.8, startAngle: .degrees(270), endAngle: .degrees(0), clockwise: false)
+            handle.addLine(to: CGPoint(x: 25, y: 12.5))
+            ctx.stroke(sc(handle), with: .color(Color(hex: 0x7E5A39)), style: StrokeStyle(lineWidth: 2.4 * s, lineCap: .round))
+            // 箱体
+            vgrad(sc(Path(roundedRect: CGRect(x: 5, y: 12, width: 30, height: 20), cornerRadius: 4.5)), 0xD2AE86, 0xA47A52)
+            // 盖
+            var flap = Path()
+            flap.move(to: CGPoint(x: 5, y: 16.5))
+            flap.addArc(center: CGPoint(x: 9.5, y: 16.5), radius: 4.5, startAngle: .degrees(180), endAngle: .degrees(270), clockwise: false)
+            flap.addLine(to: CGPoint(x: 30.5, y: 12))
+            flap.addArc(center: CGPoint(x: 30.5, y: 16.5), radius: 4.5, startAngle: .degrees(270), endAngle: .degrees(0), clockwise: false)
+            flap.addLine(to: CGPoint(x: 35, y: 19.8))
+            flap.addQuadCurve(to: CGPoint(x: 5, y: 19.8), control: CGPoint(x: 20, y: 25.8))
+            flap.closeSubpath()
+            vgrad(sc(flap), 0xBE9670, 0x9A7049)
+            // 扣
+            ctx.fill(sc(Path(roundedRect: CGRect(x: 17.6, y: 19.6, width: 4.8, height: 5), cornerRadius: 1.4)), with: .color(Color(hex: 0xF2E3CC)))
+            ctx.fill(sc(Path(roundedRect: CGRect(x: 8, y: 14.2, width: 10, height: 1.4), cornerRadius: 0.7)), with: .color(.white.opacity(0.35)))
+        }
+        .frame(width: 42, height: 42)
+    }
+}
+
 /// 点按时轻微变暗，不改变布局
 struct PressableStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {

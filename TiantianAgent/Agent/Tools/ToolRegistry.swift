@@ -12,13 +12,19 @@
 
 import Foundation
 
+extension AgentActions {
+    /// 7 → 「一周」，3 → 「3 天」
+    static func daysText(_ d: Int) -> String { d == 7 ? "一周" : d == 14 ? "两周" : "\(d) 天" }
+}
+
 enum ToolDefs {
     /// OpenAI function 格式的工具清单，原样放进请求的 tools 字段
     static var json: JSONValue { PromptLibrary.tools }
 
     /// 终结类工具：放出一张需要天天操作的卡片，卡片前的话由工具按定稿文案自己说。
     /// 执行后本轮立刻结束（AgentBrain 不再请求模型），等天天操作后以【App 事件】继续。
-    static let endsTurn: Set<String> = ["show_connect_card", "show_video_results", "ask_questions", "create_goal"]
+    static let endsTurn: Set<String> = ["show_connect_card", "show_video_results", "ask_questions", "create_goal",
+                                         "create_job_tracking", "search_recent_jobs", "record_job_feedback"]
 }
 
 extension AgentActions {
@@ -135,6 +141,60 @@ extension AgentActions {
             store.log("记录感受：\(feeling)\(r.feelingNote.map { "（\($0)）" } ?? "")")
             let recent = rec.keys.sorted(by: >).compactMap { rec[$0]?.feeling }.prefix(5)
             return ["ok": true, "today_practiced": !r.done.isEmpty, "recent_feelings": Array(recent)]
+
+        // MARK: 找工作
+
+        case "create_job_tracking":
+            let t = try createTracking(title: input["title"]?.string, role: input["role"]?.string ?? "",
+                                       jobTypes: input["job_types"]?.stringArray ?? [], cities: input["cities"]?.stringArray ?? [],
+                                       directions: input["directions"]?.stringArray ?? [], checkTimes: input["check_times"]?.stringArray ?? [])
+            let days = input["backfill_days"]?.int ?? 0
+            let when = TimeUtil.spokenList(t.checkTimes)
+            if days > 0 {
+                let n = backfillJobs(t.id, days: days)
+                say(n > 0
+                    ? "最近\(Self.daysText(days))发布的里，找到 \(n) 个符合的，已经按发布时间整理进跟进里，点开就能看。之后每天\(when)继续帮你看，有新的再单独告诉你～"
+                    : "最近\(Self.daysText(days))发布的里，暂时还没有符合的。之后每天\(when)继续帮你看，有新的第一时间告诉你～")
+            } else {
+                say("好～从今天起我每天\(when)各看一次小红书上新发的招聘帖，有符合的会第一时间发给你，附上原帖和岗位要点。")
+            }
+            showTrackingCard(t.id)
+            return ["ok": true, "tracking_id": t.id, "note": "确认语和跟进卡已显示。本轮到此结束：不要再输出任何文字。"]
+
+        case "search_recent_jobs":
+            guard let id = input["tracking_id"]?.string, let t = store.tracking(id) else { throw ToolError(message: "找不到跟进") }
+            let days = max(1, input["days"]?.int ?? 7)
+            let n = backfillJobs(id, days: days)
+            say(n > 0
+                ? "最近\(Self.daysText(days))发布的里，又找到 \(n) 个符合的，已经按发布时间整理进跟进里，点开就能看～"
+                : "最近\(Self.daysText(days))发布的里，暂时没有新的符合的。之后每天\(TimeUtil.spokenList(t.checkTimes))继续帮你看～")
+            showTrackingCard(id)
+            return ["ok": true, "added": n, "note": "确认语和跟进卡已显示。本轮到此结束：不要再输出任何文字。"]
+
+        case "update_job_tracking":
+            guard let id = input["tracking_id"]?.string else { throw ToolError(message: "缺少 tracking_id") }
+            let t = try updateTracking(id, title: input["title"]?.string, role: input["role"]?.string,
+                                       jobTypes: input["job_types"]?.stringArray, cities: input["cities"]?.stringArray,
+                                       directions: input["directions"]?.stringArray, checkTimes: input["check_times"]?.stringArray)
+            return ["ok": true, "tracking_id": t.id, "conditions": Self.conditions(t), "check_times": t.checkTimes]
+
+        case "delete_job_tracking":
+            guard let id = input["tracking_id"]?.string, let t = store.tracking(id) else { throw ToolError(message: "找不到跟进") }
+            let ok = await store.requestApproval(title: "删除「\(t.title)」？", message: "删除后不再帮你看新的招聘帖，待投递和已投递的记录也会一起清掉。", confirm: "删除")
+            guard ok else { return ["ok": false, "note": "天天在确认弹窗里取消了删除，跟进保留。"] }
+            let d = try deleteTracking(id)
+            return ["ok": true, "deleted": d.title]
+
+        case "show_tracking_card":
+            guard let id = input["tracking_id"]?.string, store.tracking(id) != nil else { throw ToolError(message: "找不到跟进") }
+            showTrackingCard(id)
+            return ["ok": true]
+
+        case "record_job_feedback":
+            guard let id = input["post_id"]?.string, let reason = input["reason"]?.string, !reason.isEmpty else { throw ToolError(message: "缺少 post_id 或 reason") }
+            try recordJobFeedback(id, reason: reason)
+            say("记上啦～以后少推这类。")
+            return ["ok": true]
 
         case "memory_write":
             guard let fact = input["fact"]?.string, !fact.isEmpty else { throw ToolError(message: "fact 为空") }

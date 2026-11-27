@@ -1,0 +1,65 @@
+// ──────────────────────────────────────────────────────────────
+// State/JobModels.swift
+//
+// 【层】State（数据与状态）
+// 【职责】找工作场景的数据结构：
+//         - JobTracking：一条「跟进」（求职条件 + 每天几点检查）
+//         - JobPost：一条招聘帖结构化后的岗位（来自 Integrations/XiaohongshuJobs.swift）
+//         - JobLead：某个岗位在这条跟进里的状态（待投递 / 已投递 / 不合适）
+// 【规则】岗位状态只有 3 种，没有「收藏」；已投递 / 不合适都可以撤销回待投递。
+// ──────────────────────────────────────────────────────────────
+
+import Foundation
+
+/// 一条求职跟进：天天的条件 + 每天检查的时间
+struct JobTracking: Codable, Identifiable, Equatable {
+    var id: String
+    var title: String               // 「跟进 AI 产品经理机会」
+    var role: String                // 「AI 产品经理」
+    var jobTypes: [String]          // 实习 / 校招 / 社招，空 = 不限
+    var cities: [String]            // 空 = 不限
+    var directions: [String]        // AIGC / Agent / 大模型平台……，空 = 不限
+    var checkTimes: [String]        // ["09:00", "21:00"]
+    var createdAt: Date
+    var lastCheckAt: Date
+}
+
+/// 结构化后的招聘帖（字段对齐 xhs-job-monitor 的提取结果）
+struct JobPost: Identifiable, Hashable {
+    enum Pool: Hashable {
+        /// 跟进开始前就有的帖子：发布于跟进创建前 N 小时（首次批量查找时用）
+        case backfill(hoursAgo: Int)
+        /// 之后陆续出现的新帖子：每次定时检查「发现」一个
+        case fresh
+    }
+    let id: String          // note_id
+    let company: String
+    let title: String       // 干净的岗位名
+    let city: String
+    let type: String        // 实习 / 校招 / 社招
+    let grade: String?      // 「26 届」「每周 4 天」这类补充
+    let role: String        // 用来和跟进的岗位匹配：产品 / 运营 / 数据
+    let directions: [String]
+    let duties: [String]        // 岗位职责
+    let requirements: [String]  // 任职要求
+    let notes: [String]         // 其他注意事项（原帖没有就为空，页面上不显示这一块）
+    let email: String?
+    let subject: String?        // 邮件标题
+    let url: String             // 小红书原帖
+    let highlights: [String]    // 匹配点兜底（模型生成失败时用）
+    let pool: Pool
+}
+
+enum JobStatus: String, Codable { case pending, applied, rejected }
+
+/// 某个岗位在跟进里的状态
+struct JobLead: Codable, Identifiable, Equatable {
+    var id: String              // = JobPost.id
+    var trackingId: String
+    var status: JobStatus = .pending
+    var publishedAt: Date
+    var foundAt: Date
+    var statusAt: Date?         // 标记已投递 / 不合适的时间
+    var matchPoints: [String] = []
+    var rejectReason: String?
+}

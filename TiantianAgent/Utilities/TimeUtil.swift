@@ -37,6 +37,28 @@ enum TimeUtil {
     /// 连续天数里程碑（到点提醒和打卡回复共用）
     static let milestones: [Int: String] = [3: "连续 3 天", 7: "连续一周", 14: "连续两周", 21: "连续 21 天", 30: "连续一个月", 50: "连续 50 天", 100: "连续 100 天"]
 
+    /// 岗位发布时间：「2 小时前」「昨天」「3 天前」「11 月 20 日」；fresh = 24 小时内（显示为灰绿加粗）
+    static func posted(_ d: Date, now: Date = Date()) -> (text: String, fresh: Bool) {
+        let s = max(0, now.timeIntervalSince(d))
+        if s < 3600 { return ("\(max(1, Int(s / 60))) 分钟前", true) }
+        if s < 86400 { return ("\(Int(s / 3600)) 小时前", true) }
+        let days = cal.dateComponents([.day], from: cal.startOfDay(for: d), to: cal.startOfDay(for: now)).day ?? 0
+        if days <= 1 { return ("昨天", false) }
+        if days < 7 { return ("\(days) 天前", false) }
+        return (monthDay(d), false)
+    }
+
+    /// 「11 月 27 日」
+    static func monthDay(_ d: Date) -> String {
+        let c = cal.dateComponents([.month, .day], from: d)
+        return "\(c.month!) 月 \(c.day!) 日"
+    }
+
+    /// 检查时间的口语：["09:00","21:00"] → 「早上 9 点、晚上 9 点」
+    static func spokenList(_ times: [String]) -> String {
+        times.sorted().map { spoken($0) }.joined(separator: "、")
+    }
+
     /// 提醒比练习时间提前几分钟
     static let remindLead = 5
 

@@ -90,6 +90,12 @@ enum MessageKind: Codable, Equatable {
     case goal(goalId: String)
     case reminder(Reminder)
     case form(FormCard)
+    /// 找工作：跟进卡（293）
+    case tracking(trackingId: String)
+    /// 找工作：推送的单个新岗位
+    case jobPush(trackingId: String, postId: String)
+    /// 带「看看进度」链接的 Agent 气泡（点了进跟进详情）
+    case progress(text: String, trackingId: String)
     case error(String)
 }
 
@@ -149,6 +155,9 @@ struct AppState: Codable, Equatable {
     /// 上次整理记忆的日期
     var lastUpkeep: String?
     var pendingOptionId: String?
+    /// 找工作：跟进 + 岗位状态（key = 岗位 id）
+    var trackings: [JobTracking] = []
+    var leads: [String: JobLead] = [:]
 
     static let greeting = "嗨～我是你的个人助理，最近有什么想做的事？我来帮你～"
 }
@@ -171,6 +180,8 @@ extension AppState {
         s.diary = get(.diary, s.diary)
         s.lastUpkeep = get(.lastUpkeep, s.lastUpkeep)
         s.pendingOptionId = get(.pendingOptionId, s.pendingOptionId)
+        s.trackings = get(.trackings, s.trackings)
+        s.leads = get(.leads, s.leads)
         self = s
     }
 }

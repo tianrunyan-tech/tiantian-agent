@@ -114,6 +114,12 @@ private struct ElementView: View {
             GoalCard(goalId: goalId, corners: corners)
         case .form(let f):
             FormBubble(id: el.msg.id, form: f, corners: corners)
+        case .tracking(let tid):
+            TrackingCard(trackingId: tid, corners: corners)
+        case let .jobPush(tid, pid):
+            JobPushCard(trackingId: tid, postId: pid, corners: corners)
+        case let .progress(text, tid):
+            ProgressBubble(text: text, trackingId: tid, corners: corners)
         case .reminder(let r):
             if el.carousel { ReminderVideos(id: el.msg.id, reminder: r) } else { ReminderBubble(id: el.msg.id, reminder: r, corners: corners) }
         case .error(let text):
@@ -134,7 +140,7 @@ private struct ElementView: View {
 /// 最大宽度是「内容区」的百分比：内容区 = 屏宽减去左右各 16 的页边距，
 /// 390 宽屏上 Agent 气泡最宽 (390-32)×94% = 337，用户气泡 (390-32)×84% = 301。
 /// 注意：气泡里的内容要能被撑开（文字加 .frame(maxWidth: .infinity, alignment: .leading)）。
-private struct CSSMaxWidth: Layout {
+struct CSSMaxWidth: Layout {
     let fraction: CGFloat
     let trailing: Bool
     /// true = 固定宽度（设计稿里写死 width: 94% 的卡片，如选项气泡、视频结果卡）
@@ -163,7 +169,7 @@ private struct CSSMaxWidth: Layout {
     }
 }
 
-private struct MaxWidth: ViewModifier {
+struct MaxWidth: ViewModifier {
     let fraction: CGFloat
     let alignment: Alignment
     var fill = false

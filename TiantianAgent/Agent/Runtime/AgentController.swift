@@ -93,4 +93,12 @@ final class AgentController: ObservableObject {
         store.tab = .chat
         Task { await brain.onModifyRequested(goalId: goalId) }
     }
+
+    /// 跟进详情页的「修改计划」：回对话，由 Agent 改条件或检查时间
+    func requestModify(tracking id: String) {
+        store.path = []
+        store.tab = .chat
+        let title = store.tracking(id)?.title ?? ""
+        Task { await brain.onModifyRequested(event: "用户在「\(title)」(tracking_id=\(id)) 的跟进详情页点了「修改计划」。问问 TA 想改条件还是检查时间。") }
+    }
 }

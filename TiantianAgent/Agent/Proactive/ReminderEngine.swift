@@ -96,5 +96,6 @@ extension AgentController {
             store.state.snoozes.removeAll { $0.at <= now }
             for z in due where z.date == today { pushReminder(z.goalId, postponed: true) }
         }
+        tickJobs(now: now)
     }
 }

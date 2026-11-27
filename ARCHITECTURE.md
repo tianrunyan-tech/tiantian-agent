@@ -1,8 +1,11 @@
 # 天天的个人助理 · Agent 架构说明
 
 一个跑在 iPhone 上的通用私人 Agent。用户在对话里说出想做的事，Agent 理解意图、调用工具完成，并在之后的日子里主动跟进。
-当前开放的场景：**健身**（从小红书收藏里挑跟练视频 → 建训练目标 → 每天到点提醒 → 打卡 → 记录感受）。
-下一步场景：找工作、租房（对话里已能识别并记下需求，能力还没开放）。
+当前开放的场景：
+- **健身**：从小红书收藏里挑跟练视频 → 建训练目标 → 每天到点提醒 → 打卡 → 记录感受。
+- **找工作**：问清岗位、类型、城市、方向 → 建求职跟进 → 可选先找最近一段时间发布的岗位 → 每天定时看小红书新发的招聘帖，有符合的推送到对话 → 已投递 / 不合适，不合适的原因记进记忆，之后少推这类。
+
+下一步场景：租房（对话里已能识别并记下需求，能力还没开放）。
 
 ---
 
@@ -15,10 +18,11 @@
                  │               ToolRegistry ──▶ AgentActions ──▶ AppStore（数据）──▶ 界面
                  │
                  └──▶ ReminderEngine（定时、主动）──▶ ReminderWriter ──▶ 模型
+                           └──▶ JobMonitor（定时检查招聘帖）──▶ JobPushWriter ──▶ 模型
 ```
 
-- **模型负责判断**：理解意图、选视频、决定问什么、什么时候建目标、记住什么。
-- **代码负责兑现**：所有改数据、放卡片、定时提醒、打卡计数都由代码执行，模型只能通过工具间接操作。
+- **模型负责判断**：理解意图、选视频、决定问什么、什么时候建目标 / 跟进、记住什么、岗位卡上写哪两条匹配点。
+- **代码负责兑现**：所有改数据、放卡片、定时提醒、打卡计数、招聘帖的检查去重和岗位状态都由代码执行，模型只能通过工具间接操作。
 - **提示词与代码分离**：所有提示词是 `Prompts/` 下的 .md 文件，改语气、改流程不用碰 Swift。
 
 ---
@@ -62,15 +66,17 @@ TiantianAgent/
 │  ├─ Tools/                     工具
 │  │  ├─ ToolRegistry.swift        工具定义 + 「模型调用 → 动作」分发
 │  │  ├─ AgentActions.swift        动作执行者：说话、放卡片、出选项
-│  │  └─ GoalActions.swift         目标的增删改
+│  │  ├─ GoalActions.swift         目标的增删改
+│  │  └─ JobActions.swift          求职跟进的增删改、找最近岗位、岗位状态、不合适原因
 │  ├─ Memory/                    记忆
 │  │  ├─ MemoryStore.swift         长期记忆读写检索 + 日记
 │  │  └─ MemoryUpkeep.swift        后台记忆整理（每天一次）
 │  ├─ Proactive/                 主动行为
 │  │  ├─ ReminderEngine.swift      到点提醒、打卡、推迟、跳过（确定性逻辑）
-│  │  └─ ReminderWriter.swift      让模型写提醒文案，失败用模板兜底
+│  │  ├─ ReminderWriter.swift      让模型写提醒文案，失败用模板兜底
+│  │  └─ JobMonitor.swift          定时检查招聘帖并推送；岗位卡和详情页上的按钮
 │  └─ Scenarios/
-│     └─ Scenario.swift            场景注册表（目前：健身）
+│     └─ Scenario.swift            场景注册表（目前：健身、找工作）
 │
 ├─ Prompts/                    ★ 提示词（纯文本，改了重新运行即生效）
 │  ├─ Core/                      所有场景通用
@@ -79,23 +85,27 @@ TiantianAgent/
 │  │  └─ SCENARIOS.md              场景路由：怎么判断用哪份手册
 │  ├─ Scenarios/                 场景手册
 │  │  ├─ fitness.chat.md           健身：对话流程、训练感受
-│  │  └─ fitness.reminder.md       健身：到点提醒写法（语气样板、结构、里程碑）
+│  │  ├─ fitness.reminder.md       健身：到点提醒写法（语气样板、结构、里程碑）
+│  │  ├─ jobSearch.chat.md         找工作：怎么问条件、建跟进、什么时候找最近的、不合适的原因
+│  │  └─ jobSearch.reminder.md     找工作：推送岗位卡上的 2 条匹配点怎么写
 │  ├─ Background/                后台任务
 │  │  ├─ REMINDER.md               到点提醒的通用规则
 │  │  └─ MEMORY_UPKEEP.md          后台记忆整理
 │  └─ Tools/
-│     └─ tools.json                给模型的 15 个工具定义
+│     └─ tools.json                给模型的 21 个工具定义
 │
 ├─ State/                      数据与状态
 │  ├─ AppStore.swift             唯一数据源，自动存盘
-│  ├─ Models.swift               所有数据结构
+│  ├─ Models.swift               对话、目标、记忆等数据结构
+│  ├─ JobModels.swift            求职跟进、招聘帖、岗位状态
 │  └─ JSONValue.swift            任意 JSON 的类型安全表示
 ├─ Integrations/               外部系统
 │  ├─ XiaohongshuLibrary.swift   小红书收藏夹（目前是模拟数据）
+│  ├─ XiaohongshuJobs.swift      小红书招聘帖（目前是模拟数据）
 │  └─ Notifications.swift        iOS 系统通知
 ├─ UI/                         界面（Agent 的「身体」，不含业务判断）
 │  ├─ Design/                    设计 token、字体、通用组件
-│  └─ Screens/                   对话、目标、目标详情、挑视频
+│  └─ Screens/                   对话（含岗位卡）、目标、目标详情、挑视频、跟进详情、岗位详情
 ├─ Utilities/TimeUtil.swift    日期时间、连续天数、中文时间解析
 └─ Resources/Fonts/            Plus Jakarta Sans、Noto Sans SC
 ```
@@ -110,7 +120,7 @@ TiantianAgent/
 
 1. **ChatView** 把文字交给 `AgentController.send()`，对话里先显示用户气泡。
 2. **AgentBrain** 往对话历史里追加一条 user 消息，内容是 `<context>`（实时状态）加上用户原话。
-3. 带上 system prompt（SOUL + AGENTS + 场景手册）和 15 个工具请求模型。
+3. 带上 system prompt（SOUL + AGENTS + 场景手册）和 21 个工具请求模型。
 4. 模型判断这是健身场景，按 `fitness.chat.md` 的流程，发现还没连小红书，于是说一句话，然后调用 `show_connect_card`。
 5. **ToolRegistry** 把调用分发给 `AgentActions.showConnectCard()`，卡片先暂存，工具结果「已显示，请等用户操作」回传给模型。
 6. 模型不再调工具，这一轮结束。暂存的卡片放到文字下面。
@@ -134,7 +144,7 @@ TiantianAgent/
 | 对话历史 | `AppStore.state.apiHistory` | messages | 只追加 |
 
 - **不变的放前面、变化的放后面**：system 和 tools 每次逐字节相同，可以命中提示词缓存，省钱也更快。
-- **实时状态放进用户消息，而不是改 system**：包括当前时间、连接状态、目标与进度、USER.md、MEMORY.md、HEARTBEAT.md、今天的日记。
+- **实时状态放进用户消息，而不是改 system**：包括当前时间、连接状态、目标与进度、求职跟进（条件、待投递 / 已投递数、说过的不合适原因、等原因的岗位）、USER.md、MEMORY.md、HEARTBEAT.md、今天的日记。
 
 ---
 
@@ -146,8 +156,8 @@ TiantianAgent/
 |---|---|---|
 | USER.md | 天天是谁（作息、身体、住处、偏好） | Agent 用 `memory_write(kind=user)` |
 | MEMORY.md | 约定、经验，以及还没开放场景的需求 | Agent 用 `memory_write(kind=note)` |
-| HEARTBEAT.md | Agent 的例行任务（由目标自动生成） | 代码 |
-| 日记 | 每天发生了什么（建目标、提醒、打卡、跳过、感受） | 代码自动记，保留 60 天 |
+| HEARTBEAT.md | Agent 的例行任务（由目标和求职跟进自动生成） | 代码 |
+| 日记 | 每天发生了什么（建目标、提醒、打卡、跳过、感受、检查招聘帖、投递、不合适） | 代码自动记，保留 60 天 |
 
 - **每条记忆带出处**：天天说的 / 推断 / 天天改过，外加日期和把握程度。
 - **天天说的优先**：模型不能用推断覆盖天天亲口说的（`MemoryStore.memoryUpdate` 里代码拦截）。
@@ -156,7 +166,7 @@ TiantianAgent/
 
 ---
 
-## 7. 工具（15 个）
+## 7. 工具（21 个）
 
 | 类别 | 工具 | 说明 |
 |---|---|---|
@@ -168,11 +178,15 @@ TiantianAgent/
 | 记忆 | `memory_write` / `memory_update` / `memory_forget` / `memory_search` | 见第 6 节 |
 | 健身 | `show_connect_card` / `search_favorites` / `show_video_results` | 小红书收藏 |
 | 健身 | `record_feeling` | 记录练后感受 |
+| 找工作 | `create_job_tracking` / `update_job_tracking` / `delete_job_tracking` | 求职跟进；删除需天天确认 |
+| 找工作 | `search_recent_jobs` | 找最近 N 天发布的符合岗位，放进「待投递」（只在天天要求时） |
+| 找工作 | `show_tracking_card` | 显示跟进卡 |
+| 找工作 | `record_job_feedback` | 记下某个岗位不合适的原因（同时写进记忆） |
 
 - **展示类工具**会返回「已显示，请结束本轮」，让模型等用户操作；用户操作后 App 以「【App 事件】」开头的消息继续。
-- **终结类工具**（`ToolDefs.endsTurn`：`show_connect_card`、`show_video_results`、`ask_questions`、`create_goal`）：卡片前那句话是产品定稿的文案，由工具自己说（连接卡只让模型填需求词，结果卡让模型按定稿句式填 `summary`），执行完立刻结束本轮，不再请求模型。这样文案一字不差、顺序固定，模型也没机会在卡片后面多补一句话。
-- **App 直接说的固定文案**：连上小红书后的「连上啦～我去翻翻你的 N 条收藏，稍等哦！」由代码立刻发出，填补搜索收藏的几秒等待。
-- **敏感操作**（删除目标）由 App 弹系统确认框，不靠模型自觉。天天点取消，工具就返回「取消了」，模型照常继续。
+- **终结类工具**（`ToolDefs.endsTurn`：`show_connect_card`、`show_video_results`、`ask_questions`、`create_goal`、`create_job_tracking`、`search_recent_jobs`、`record_job_feedback`）：卡片前那句话是产品定稿的文案，由工具自己说（连接卡只让模型填需求词，结果卡让模型按定稿句式填 `summary`），执行完立刻结束本轮，不再请求模型。这样文案一字不差、顺序固定，模型也没机会在卡片后面多补一句话。
+- **App 直接说的固定文案**：连上小红书后的「连上啦～我去翻翻你的 N 条收藏，稍等哦！」由代码立刻发出，填补搜索收藏的几秒等待。岗位卡上点「我已投递」「不合适」时的回复也由代码直接发出（`JobMonitor.swift`），不经过模型。
+- **敏感操作**（删除目标、删除跟进）由 App 弹系统确认框，不靠模型自觉。天天点取消，工具就返回「取消了」，模型照常继续。
 
 ---
 
@@ -185,15 +199,27 @@ TiantianAgent/
 - **兜底**：请求失败或 25 秒没回来，就用同样结构的模板，保证提醒一定准时出现。
 - **节点**：连续 3 / 7 / 14 / 21 / 30 / 50 / 100 天时多鼓励一句；第一天、断了之后回来、推迟后再提醒各有写法。
 
+### 找工作：定时检查招聘帖（`JobMonitor.swift`）
+
+- **触发**：跟在 `ReminderEngine.tick()` 后面。每个跟进有检查时间（默认 09:00、21:00）；到了最近一个检查时间、且上次检查早于它，就检查一次。错过的检查（比如 App 没打开）在下次打开时补一次，不会连发。
+- **代码负责**：找符合条件、没推过的帖子，放进「待投递」，推送「时间戳 + 定稿开场 + 岗位卡」，写日记，并用 `recordAppTurn` 把这次推送补进对话历史，模型之后聊天时知道推过什么。
+- **模型只写 2 条匹配点**：`JobPushWriter` 用 `jobSearch.reminder.md` 作为 system，输入天天的条件、说过的不合适原因、记忆和帖子全文。比如天天说过不想要需要作品集的岗位，下一条推送会写「不要求作品集」。失败或 25 秒没回来，用帖子自带的要点兜底。
+- **岗位状态**：待投递 / 已投递 / 不合适。对话里的岗位卡和岗位详情页读的是同一份状态，在一处改了，另一处跟着变；详情页可以撤销。
+- **不合适 → 记忆**：对话里点「不合适」，App 直接问原因；天天说了原因，模型调 `record_job_feedback`，原因记在岗位上并写进 MEMORY.md，之后的匹配点和推荐都会参考。
+
 ---
 
-## 9. 加一个新场景（以找工作为例）
+## 9. 加一个新场景（以租房为例）
 
-1. `Agent/Scenarios/Scenario.swift` 里加 `case jobSearch`，写好 `name`（找工作）和 `trigger`（什么需求算这个场景）。
-2. 写 `Prompts/Scenarios/jobSearch.chat.md`（对话流程）和 `jobSearch.reminder.md`（跟进提醒怎么写）。
-3. 在 `tools.json` 里加这个场景的工具（比如 `search_jobs`），在 `ToolRegistry` 里接上实现。
-4. 需要新数据的话，在 `Models.swift` 加字段，并在 `AppState.init(from:)` 里加一行。
-5. 把 `SCENARIOS.md` 里「还没开放的场景」中的找工作去掉。
+找工作就是按这个步骤加进来的，可以对照着看。
+
+1. `Agent/Scenarios/Scenario.swift` 里加 `case rental`，写好 `name`（租房）和 `trigger`（什么需求算这个场景）。
+2. 写 `Prompts/Scenarios/rental.chat.md`（对话流程）和 `rental.reminder.md`（主动推送怎么写）。文件名要全局唯一，因为打包后 Prompts 下的文件会被放平。
+3. 在 `tools.json` 里加这个场景的工具，在 `ToolRegistry` 里接上实现；动作写在 `Agent/Tools/<场景>Actions.swift`。卡片前要说定稿文案的工具，放进 `ToolDefs.endsTurn`，文案由工具自己说。
+4. 需要新数据的话，新建 `State/<场景>Models.swift`，在 `AppState` 里加字段，并在 `AppState.init(from:)` 里用 `decodeIfPresent` 加一行，老数据也能读。
+5. 需要定时主动做事的话，在 `Agent/Proactive/` 加一个 monitor，挂在 `ReminderEngine.tick()` 后面。
+6. 在 `ContextBuilder.context()` 里把这个场景的实时状态放进 `<context>`。
+7. 把 `SCENARIOS.md` 里「还没开放的场景」中的租房去掉。
 
 人设、记忆、提醒机制、对话界面都不用动。
 
@@ -207,8 +233,10 @@ TiantianAgent/
 
 ## 11. 已知限制
 
-- **小红书**：授权和收藏夹读取是模拟的（`Integrations/XiaohongshuLibrary.swift`）。
+- **小红书**：授权、收藏夹读取和招聘帖都是模拟的（`Integrations/XiaohongshuLibrary.swift`、`XiaohongshuJobs.swift`）。真实的招聘帖可以参考 xhs-job-monitor 的做法：按关键词搜帖子，读正文和首条评论，用模型抽成结构化字段，按 note_id 去重，放在后端定时跑。
+- **岗位推送只在 App 打开时出现**：检查跑在 App 里，没有接系统通知；真实上线要放到后端定时检查，再发推送。
 - **Key 打包在 App 里**：只适合演示，上线前要改成自己的后端转发。
 - **对话历史没有压缩**：长期使用会越来越长。
 - **记忆检索是关键词匹配**：记忆多了以后可以换成向量检索。
 - **体积**：中文字体约 18MB，可以按用到的字做子集化。
+- **中文段落排版**：SwiftUI 的 `Text` 多行中文会两端对齐，行内出现大空隙。跟进详情的描述用了 `ParagraphText`（UILabel，关掉断行策略）；别处如果也出现这个问题，换成它即可。

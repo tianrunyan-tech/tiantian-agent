@@ -14,11 +14,13 @@ import Foundation
 
 enum Scenario: String, CaseIterable {
     case fitness
-    // 下一阶段：case jobSearch, housing ……
+    case jobSearch
+    // 下一阶段：case housing ……
 
     var name: String {
         switch self {
         case .fitness: return "健身"
+        case .jobSearch: return "找工作"
         }
     }
 
@@ -26,6 +28,7 @@ enum Scenario: String, CaseIterable {
     var trigger: String {
         switch self {
         case .fitness: return "健身、减脂、塑形、跟练视频、训练计划、打卡、运动后的感受"
+        case .jobSearch: return "找工作、找实习、校招、社招、招聘帖、投简历、岗位推荐、不合适的岗位"
         }
     }
 
@@ -33,6 +36,7 @@ enum Scenario: String, CaseIterable {
     var chatPlaybook: String { PromptLibrary.text("\(rawValue).chat.md") }
 
     /// 提醒手册：Prompts/<场景>.reminder.md
+    /// （健身 = 到点提醒怎么写；找工作 = 推送新岗位时匹配点怎么写）
     var reminderGuide: String { PromptLibrary.text("\(rawValue).reminder.md") }
 }
 

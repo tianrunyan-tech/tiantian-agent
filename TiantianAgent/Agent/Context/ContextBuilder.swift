@@ -47,12 +47,34 @@ enum ContextBuilder {
         return items.isEmpty ? "（暂无）" : items.map(line).joined(separator: "\n")
     }
 
+    /// 求职跟进：条件、检查时间、各状态的岗位数、等原因的岗位
+    @MainActor
+    static func trackingsText(_ store: AppStore) -> String {
+        let ts = store.state.trackings
+        guard !ts.isEmpty else { return "暂无" }
+        return ts.map { t in
+            let pending = store.leads(of: t.id, .pending).count
+            let applied = store.leads(of: t.id, .applied).count
+            let rejected = store.leads(of: t.id, .rejected)
+            var line = "- [找工作] tracking_id=\(t.id)「\(t.title)」岗位：\(t.role)；条件：\(AgentActions.conditions(t))；每天 \(t.checkTimes.joined(separator: "、")) 检查；待投递 \(pending) 个，已投递 \(applied) 个，不合适 \(rejected.count) 个"
+            let reasons = rejected.compactMap(\.rejectReason)
+            if !reasons.isEmpty { line += "；不合适的原因：" + reasons.joined(separator: "；") }
+            // 最近标为不合适、还没说原因的岗位（等天天说原因时用 record_job_feedback）
+            if let waiting = rejected.filter({ $0.rejectReason == nil }).max(by: { ($0.statusAt ?? .distantPast) < ($1.statusAt ?? .distantPast) }),
+               let p = JobLibrary.post(waiting.id) {
+                line += "\n  等原因的岗位：post_id=\(p.id)（\(p.company) · \(p.title) · \(p.city) · \(p.type)）"
+            }
+            return line
+        }.joined(separator: "\n")
+    }
+
     static func heartbeatMD(_ s: AppState) -> String {
         let gs = s.goals.filter { $0.kind == .fitness }
-        guard !gs.isEmpty else { return "（暂无例行任务）" }
+        let jobs = s.trackings.map { "- 每天 \($0.checkTimes.joined(separator: "、"))：检查「\($0.title)」有没有新的招聘帖，有就推送" }
+        guard !gs.isEmpty || !jobs.isEmpty else { return "（暂无例行任务）" }
         return gs.map { g in
             "- \(TimeUtil.daysLabel(g.days)) \(TimeUtil.remindTime(g.time))（练习时间 \(g.time) 前 \(TimeUtil.remindLead) 分钟）：提醒「\(g.title)」，推送当天视频（\(g.mode == .rotate ? "轮换一个" : "全部 \(g.videoIds.count) 个")），等打卡"
-        }.joined(separator: "\n")
+        }.joined(separator: "\n") + (jobs.isEmpty ? "" : (gs.isEmpty ? "" : "\n") + jobs.joined(separator: "\n"))
     }
 
     static func diaryMD(_ s: AppState, day: String) -> String {
@@ -85,6 +107,8 @@ enum ContextBuilder {
         小红书收藏夹：\(s.connected ? "已连接（共 \(Library.favoritesTotal) 条收藏）" : "未连接")
         目标：
         \(goalsText)
+        求职跟进：
+        \(trackingsText(store))
 
         ## USER.md（天天是谁）
         \(userMD(s))

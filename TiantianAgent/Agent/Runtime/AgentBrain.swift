@@ -46,6 +46,10 @@ final class AgentBrain {
         }
     }
 
+    func onModifyRequested(event: String) async {
+        await run("【App 事件】" + event)
+    }
+
     func onModifyRequested(goalId: String) async {
         let title = store.goal(goalId)?.title ?? ""
         await run("【App 事件】用户在「\(title)」(goal_id=\(goalId)) 的详情页点了「修改计划」。问问 TA 想怎么改。")

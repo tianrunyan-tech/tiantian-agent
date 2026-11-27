@@ -51,6 +51,8 @@ struct RootView: View {
                         switch r {
                         case let .videos(ids, title, goalId): VideoPickerView(ids: ids, title: title, goalId: goalId)
                         case .goal(let id): GoalDetailView(goalId: id)
+                        case .tracking(let id): TrackingDetailView(trackingId: id)
+                        case .jobPost(let id): JobPostView(postId: id)
                         }
                     }
                     .toolbar(.hidden, for: .navigationBar)

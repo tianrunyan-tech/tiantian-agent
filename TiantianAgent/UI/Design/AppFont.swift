@@ -87,3 +87,35 @@ extension View {
         return font(.app(size, weight)).lineSpacing(l).padding(.vertical, l / 2)
     }
 }
+
+/// 多行中文段落：用 UILabel 排版，关掉 iOS 的中文断行调整（lineBreakStrategy），
+/// 否则遇到标点不能放行首时，iOS 会把整行字距撑开，标点后面出现大空隙（网页设计稿没有这个问题）。
+struct ParagraphText: UIViewRepresentable {
+    let text: String
+    var size: CGFloat = 15
+    var weight: Font.Weight = .regular
+    var lineHeight: CGFloat = 1.7
+    var color: UIColor = .label
+
+    func makeUIView(context: Context) -> UILabel {
+        let l = UILabel()
+        l.numberOfLines = 0
+        l.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return l
+    }
+
+    func updateUIView(_ l: UILabel, context: Context) {
+        let font = AppFont.uiFont(size, AppFont.weightValue(weight))
+        let p = NSMutableParagraphStyle()
+        p.lineBreakStrategy = []
+        p.lineSpacing = AppFont.leading(size: size, multiple: lineHeight, weight: weight)
+        l.attributedText = NSAttributedString(string: text, attributes: [.font: font, .paragraphStyle: p, .foregroundColor: color])
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView: UILabel, context: Context) -> CGSize? {
+        let w = proposal.width ?? UIScreen.main.bounds.width
+        let s = uiView.sizeThatFits(CGSize(width: w, height: .greatestFiniteMagnitude))
+        let half = AppFont.leading(size: size, multiple: lineHeight, weight: weight) / 2
+        return CGSize(width: w, height: ceil(s.height + half * 2))
+    }
+}

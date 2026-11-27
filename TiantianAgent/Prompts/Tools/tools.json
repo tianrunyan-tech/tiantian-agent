@@ -341,6 +341,206 @@
   {
     "type": "function",
     "function": {
+      "name": "create_job_tracking",
+      "description": "创建一条求职跟进：App 会每天在 check_times 检查小红书上新发的招聘帖，有符合的推送到对话里。App 会自动说定稿的确认语并显示跟进卡，你自己不要说话。调用后本轮结束。天天说了「先找最近一周的」这类话时，传 backfill_days，App 会把最近几天符合的岗位直接整理进「待投递」，不在对话里逐个列出。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "跟进名，例如「跟进 AI 产品经理机会」；不填自动生成"
+          },
+          "role": {
+            "type": "string",
+            "description": "想找的岗位，例如「AI 产品经理」「数据分析」"
+          },
+          "job_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "实习 / 校招 / 社招，可多选；天天没限制就传空数组"
+          },
+          "cities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "城市，例如 [\"北京\",\"上海\"]；不限就传空数组"
+          },
+          "directions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "方向，例如 [\"AIGC\",\"Agent\"]；不限就传空数组"
+          },
+          "check_times": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "每天检查的时间，HH:MM，默认 [\"09:00\",\"21:00\"]"
+          },
+          "backfill_days": {
+            "type": "integer",
+            "description": "首次批量查找最近几天发布的岗位；天天没提就传 0"
+          }
+        },
+        "required": [
+          "role",
+          "job_types",
+          "cities",
+          "directions",
+          "backfill_days"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "search_recent_jobs",
+      "description": "在已有的跟进里，批量查找最近几天发布、符合条件的岗位，整理进「待投递」。App 会自动说结果并显示跟进卡，你自己不要说话。调用后本轮结束。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "tracking_id": {
+            "type": "string"
+          },
+          "days": {
+            "type": "integer",
+            "description": "最近几天，默认 7"
+          }
+        },
+        "required": [
+          "tracking_id",
+          "days"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "update_job_tracking",
+      "description": "修改求职跟进的条件或检查时间，只传要改的字段。改完再调用 show_tracking_card。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "tracking_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "role": {
+            "type": "string"
+          },
+          "job_types": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "实习 / 校招 / 社招"
+          },
+          "cities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "城市"
+          },
+          "directions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "方向"
+          },
+          "check_times": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "每天检查的时间，HH:MM，默认 [\"09:00\",\"21:00\"]"
+          }
+        },
+        "required": [
+          "tracking_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "delete_job_tracking",
+      "description": "删除一条求职跟进，之后不再检查。只有天天明确要删除时才调用，App 会弹窗让天天确认。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "tracking_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tracking_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "show_tracking_card",
+      "description": "在对话里显示某条求职跟进的卡片，点开能看待投递和已投递的岗位。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "tracking_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tracking_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "record_job_feedback",
+      "description": "天天说了某个岗位为什么不合适时调用，把原因记下来（也会写进记忆），之后挑岗位时少推这类。工具会自己回「记上啦～以后少推这类。」并结束本轮，不用再说别的。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string",
+            "description": "<context> 里「等原因的岗位」给出的 post_id"
+          },
+          "reason": {
+            "type": "string",
+            "description": "天天说的原因，简短，例如「城市不对，只想在上海」"
+          }
+        },
+        "required": [
+          "post_id",
+          "reason"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "memory_write",
       "description": "写一条长期记忆。kind=user 写进 USER.md（关于天天本人的事实）；kind=note 写进 MEMORY.md（约定、经验、偏好）。一次一条，简短陈述句。写完会出现在之后每轮的 <context> 里。",
       "parameters": {

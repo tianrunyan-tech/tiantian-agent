@@ -18,6 +18,9 @@ enum Route: Hashable {
     /// 挑视频页：只列出 Agent 在结果卡里推荐的那几个
     case videos(ids: [String], title: String, goalId: String?)
     case goal(String)
+    /// 找工作：跟进详情（J4）、岗位详情（J5）
+    case tracking(String)
+    case jobPost(String)
 }
 
 enum Tab { case chat, goals }
@@ -100,7 +103,7 @@ final class AppStore: ObservableObject {
 
     static func isCard(_ k: MessageKind) -> Bool {
         switch k {
-        case .connect, .results, .options, .goal, .form: return true
+        case .connect, .results, .options, .goal, .form, .tracking, .jobPush: return true
         default: return false
         }
     }
@@ -133,6 +136,18 @@ final class AppStore: ObservableObject {
     // MARK: 目标
 
     func goal(_ id: String) -> Goal? { state.goals.first { $0.id == id } }
+    func tracking(_ id: String) -> JobTracking? { state.trackings.first { $0.id == id } }
+    func leads(of trackingId: String, _ status: JobStatus) -> [JobLead] {
+        state.leads.values.filter { $0.trackingId == trackingId && $0.status == status }
+    }
+
+    /// 把一次「App 直接处理、没经过模型」的交互补进模型的对话历史，
+    /// 这样天天接下来说的话（比如不合适的原因），模型知道在回什么。
+    func recordAppTurn(event: String, reply: String) {
+        state.apiHistory.append(.object(["role": .string("user"), "content": .string("【App 事件】" + event)]))
+        state.apiHistory.append(.object(["role": .string("assistant"), "content": .string(reply)]))
+    }
+
     var fitnessGoal: Goal? { state.goals.first { $0.kind == .fitness } }
 
     func records(_ goalId: String) -> [String: DayRecord] { state.records[goalId] ?? [:] }
