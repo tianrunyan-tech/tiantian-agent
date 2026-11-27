@@ -1,0 +1,536 @@
+// ──────────────────────────────────────────────────────────────
+// UI/Screens/Chat/MessageViews.swift
+//
+// 【层】UI / Screens（页面）
+// 【职责】对话里的每一种消息怎么画：文字气泡、状态行、连接卡、视频结果卡、
+//         选项气泡、目标卡、到点提醒（气泡 + 视频卡 + 打卡）、打卡后的回复。
+// 【规则】同一人连发成组：外侧角 22，组内相接的内侧角 6；
+//         气泡宽度按网页规则（CSSMaxWidth）：一行放得下就贴着内容，换行就撑满最大宽度，
+//         Agent 气泡最宽为内容区 94%，用户气泡 84%（内容区 = 屏宽 − 左右各 16）。
+// ──────────────────────────────────────────────────────────────
+
+import SwiftUI
+import UIKit
+
+// MARK: - 成组规则
+// 同一人连发的消息成一组：外侧角 22，组内相接的内侧角 6。卡片也参与成组。
+// 提醒消息 = 气泡 + 横滑视频卡；打卡后的回复是根据打卡数据实时算出来的一个独立块。
+
+private struct Element: Identifiable {
+    let id: String
+    let msg: ChatMessage
+    var carousel = false
+}
+
+private enum Block: Identifiable {
+    case group(id: String, role: Role, els: [Element])
+    case center(ChatMessage)
+    case reply(ChatMessage, Reminder)
+
+    var id: String {
+        switch self {
+        case .group(let id, _, _): return "g" + id
+        case .center(let m): return "c" + m.id
+        case .reply(let m, _): return "r" + m.id
+        }
+    }
+}
+
+private func makeBlocks(_ messages: [ChatMessage]) -> [Block] {
+    var out: [Block] = []
+    func append(_ role: Role, _ e: Element) {
+        if case let .group(id, r, els)? = out.last, r == role {
+            out[out.count - 1] = .group(id: id, role: r, els: els + [e])
+        } else {
+            out.append(.group(id: e.id, role: role, els: [e]))
+        }
+    }
+    for m in messages {
+        switch m.kind {
+        case .status, .time:
+            out.append(.center(m))
+        case .text(.user, _):
+            append(.user, Element(id: m.id, msg: m))
+        case .reminder(let r):
+            append(.agent, Element(id: m.id + "b", msg: m))
+            append(.agent, Element(id: m.id + "c", msg: m, carousel: true))
+            out.append(.reply(m, r))
+        default:
+            append(.agent, Element(id: m.id, msg: m))
+        }
+    }
+    return out
+}
+
+private func corners(_ role: Role, _ i: Int, _ n: Int) -> Corners {
+    if n == 1 { return .all }
+    let L = T.bubbleR, S = T.joinR
+    let first = i == 0, last = i == n - 1
+    if role == .agent { return Corners(tl: first ? L : S, tr: L, br: L, bl: last ? L : S) }
+    return Corners(tl: L, tr: first ? L : S, br: last ? L : S, bl: L)
+}
+
+struct MessageList: View {
+    let messages: [ChatMessage]
+    let typing: Bool
+
+    var body: some View {
+        LazyVStack(alignment: .leading, spacing: 14) {
+            ForEach(makeBlocks(messages)) { b in
+                switch b {
+                case .center(let m): CenterLine(msg: m)
+                case .reply(let m, let r): ReminderReply(messageId: m.id, reminder: r)
+                case .group(_, let role, let els):
+                    VStack(alignment: role == .agent ? .leading : .trailing, spacing: 4) {
+                        ForEach(Array(els.enumerated()), id: \.element.id) { i, e in
+                            ElementView(el: e, corners: corners(role, i, els.count))
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: role == .agent ? .leading : .trailing)
+                }
+            }
+            if typing { TypingBubble() }
+        }
+    }
+}
+
+// MARK: - 单个元素
+
+private struct ElementView: View {
+    let el: Element
+    let corners: Corners
+
+    var body: some View {
+        switch el.msg.kind {
+        case .text(let role, let text):
+            TextBubble(role: role, text: text, corners: corners)
+        case .connect(let state):
+            ConnectCard(id: el.msg.id, state: state, corners: corners)
+        case .results(let ids, let title, let goalId):
+            ResultsCard(ids: ids, title: title, goalId: goalId, corners: corners)
+        case .options(let prompt, let options, let picked, let closed, _, _):
+            OptionsBubble(id: el.msg.id, prompt: prompt, options: options, picked: picked, closed: closed, corners: corners)
+        case .goal(let goalId):
+            GoalCard(goalId: goalId, corners: corners)
+        case .reminder(let r):
+            if el.carousel { ReminderVideos(id: el.msg.id, reminder: r) } else { ReminderBubble(id: el.msg.id, reminder: r, corners: corners) }
+        case .error(let text):
+            Text(text).font(.app(13)).foregroundStyle(T.muted)
+                .padding(.horizontal, 14).padding(.vertical, 9)
+                .overlay(corners.shape.strokeBorder(T.dashed, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
+        default:
+            EmptyView()
+        }
+    }
+}
+
+// MARK: - 气泡宽度
+
+/// 气泡宽度，按网页（设计稿）的规则排：
+/// - 内容一行放得下 → 气泡贴着内容
+/// - 内容需要换行 → 气泡撑满最大宽度（所以所有多行气泡右边对齐）
+/// 最大宽度是「内容区」的百分比：内容区 = 屏宽减去左右各 16 的页边距，
+/// 390 宽屏上 Agent 气泡最宽 (390-32)×94% = 337，用户气泡 (390-32)×84% = 301。
+/// 注意：气泡里的内容要能被撑开（文字加 .frame(maxWidth: .infinity, alignment: .leading)）。
+private struct CSSMaxWidth: Layout {
+    let fraction: CGFloat
+    let trailing: Bool
+    /// true = 固定宽度（设计稿里写死 width: 94% 的卡片，如选项气泡、视频结果卡）
+    var fill = false
+
+    private func width(_ proposal: ProposedViewSize, _ sub: LayoutSubview) -> (row: CGFloat, bubble: CGFloat) {
+        let row = proposal.width ?? .infinity                   // 父级给的就是内容区宽度
+        let maxW = row.isFinite ? row * fraction : .infinity
+        if fill { return (row, maxW) }
+        let natural = sub.sizeThatFits(.unspecified).width     // 不换行时的宽度
+        return (row, min(natural, maxW))
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        guard let sub = subviews.first else { return .zero }
+        let (row, w) = width(proposal, sub)
+        let h = sub.sizeThatFits(ProposedViewSize(width: w, height: nil)).height
+        return CGSize(width: row.isFinite ? row : w, height: h)  // 占满整行，左右对齐才有意义
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let sub = subviews.first else { return }
+        let (_, w) = width(ProposedViewSize(width: bounds.width, height: nil), sub)
+        let x = trailing ? bounds.maxX - w : bounds.minX
+        sub.place(at: CGPoint(x: x, y: bounds.minY), proposal: ProposedViewSize(width: w, height: bounds.height))
+    }
+}
+
+private struct MaxWidth: ViewModifier {
+    let fraction: CGFloat
+    let alignment: Alignment
+    var fill = false
+    func body(content: Content) -> some View {
+        CSSMaxWidth(fraction: fraction, trailing: alignment == .trailing, fill: fill) { content }
+    }
+}
+
+// MARK: - 文字气泡
+
+struct TextBubble: View {
+    let role: Role
+    let text: String
+    var corners: Corners = .all
+
+    var body: some View {
+        let agent = role == .agent
+        Text(text)
+            .appText(15.5, lineHeight: agent ? 1.6 : 1.55)
+            .foregroundStyle(T.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)   // 换行时撑满气泡
+            .padding(.horizontal, 16).padding(.vertical, 11)
+            .bubble(agent ? T.surface : T.userBubble, corners)
+            .textSelection(.enabled)
+            .modifier(MaxWidth(fraction: agent ? 0.94 : 0.84, alignment: agent ? .leading : .trailing))
+    }
+}
+
+private struct CenterLine: View {
+    let msg: ChatMessage
+    var body: some View {
+        switch msg.kind {
+        case .time(let t):
+            Text(t).font(.app(12)).foregroundStyle(T.muted).frame(maxWidth: .infinity)
+        case .status(let t):
+            HStack(spacing: 6) {
+                Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(T.primary)
+                Text(t).font(.app(12)).foregroundStyle(T.muted)
+            }
+        default: EmptyView()
+        }
+    }
+}
+
+private struct TypingBubble: View {
+    @State private var phase = 0.0
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(0..<3) { i in
+                Circle().fill(T.dashed).frame(width: 7, height: 7)
+                    .opacity(0.35 + 0.65 * max(0, sin(phase - Double(i) * 0.8)))
+            }
+        }
+        .padding(.horizontal, 18).frame(height: 44)
+        .bubble(T.surface, .all)
+        .onAppear { withAnimation(.linear(duration: 1.2).repeatForever(autoreverses: false)) { phase = .pi * 2 } }
+        .accessibilityLabel("正在输入")
+    }
+}
+
+// MARK: - 连接卡（248）
+
+/// 小红书图标：优先用 Assets 里的「XHSLogo」，没有就画一个近似的
+struct XHSLogo: View {
+    var size: CGFloat = 44
+    var body: some View {
+        if UIImage(named: "XHSLogo") != nil {
+            Image("XHSLogo").resizable().scaledToFill().frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
+        } else {
+            RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+                .fill(Color(hex: 0xEE2346))
+                .frame(width: size, height: size)
+                .overlay {
+                    Text("小红书").font(.app(size * 0.25, .black)).foregroundStyle(.white)
+                        .tracking(-0.5)
+                }
+                .accessibilityLabel("小红书")
+        }
+    }
+}
+
+private struct ConnectCard: View {
+    @EnvironmentObject var agent: AgentController
+    let id: String
+    let state: ConnectState
+    let corners: Corners
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 12) {
+                XHSLogo()
+                Text("小红书收藏夹").font(.app(16, .semibold)).foregroundStyle(T.ink)
+            }
+            Group {
+                switch state {
+                case .idle:
+                    Button { agent.connect(id) } label: {
+                        Text("一键连接").font(.app(15, .semibold)).foregroundStyle(T.ink)
+                            .frame(maxWidth: .infinity, minHeight: 46).background(T.bg, in: Capsule())
+                    }
+                    .buttonStyle(PressableStyle())
+                case .connecting:
+                    HStack(spacing: 8) { ProgressView().controlSize(.small); Text("连接中…").font(.app(15, .semibold)) }
+                        .foregroundStyle(T.muted).frame(maxWidth: .infinity, minHeight: 46).background(T.bg, in: Capsule())
+                case .done:
+                    HStack(spacing: 6) { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)); Text("已连接").font(.app(15, .semibold)) }
+                        .foregroundStyle(T.muted).frame(maxWidth: .infinity, minHeight: 46).background(T.bg, in: Capsule())
+                }
+            }
+        }
+        .padding(16)
+        .frame(width: 248, alignment: .leading)
+        .bubble(T.surface, corners)
+    }
+}
+
+// MARK: - 视频结果卡（与 Agent 气泡同宽）
+
+private struct ResultsCard: View {
+    @EnvironmentObject var store: AppStore
+    let ids: [String]
+    let title: String
+    let goalId: String?
+    let corners: Corners
+
+    var body: some View {
+        let vids = ids.compactMap(Library.video)
+        let mins = vids.map(\.minutes)
+        // 缩略图一排最多 4 格：不超过 4 个就全部展开；超过 4 个显示前 3 个 + 「+剩余数」
+        let shown = vids.count <= 4 ? Array(vids) : Array(vids.prefix(3))
+        let more = vids.count - shown.count
+        Button { store.path.append(.videos(ids: ids, title: title, goalId: goalId)) } label: {
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 8) {
+                    ForEach(shown) { v in Cover(video: v, badge: fmtDuration(v.minutes)).frame(height: 104) }
+                    if more > 0 {
+                        RoundedRectangle(cornerRadius: 14, style: .continuous).fill(T.bg).frame(height: 104)
+                            .overlay { Text("+\(more)").font(.app(15, .semibold)).foregroundStyle(T.muted) }
+                    }
+                }
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title).font(.app(16, .semibold)).foregroundStyle(T.ink)
+                        Text("\(vids.count) 个视频 · \(mins.min() ?? 0)–\(mins.max() ?? 0) 分钟").font(.app(12)).foregroundStyle(T.muted)
+                    }
+                    Spacer()
+                    Icon("chevron-right", size: 16)
+                }
+                .padding(.leading, 6).padding(.trailing, 4).padding(.bottom, 2)
+            }
+            .padding(14)
+            .bubble(T.surface, corners)
+        }
+        .buttonStyle(PressableStyle())
+        .modifier(MaxWidth(fraction: 0.94, alignment: .leading, fill: true))
+        .accessibilityLabel("查看\(title)的 \(vids.count) 个视频")
+    }
+}
+
+// MARK: - 选项（≤3 个，放在 Agent 气泡里）
+
+private struct OptionsBubble: View {
+    @EnvironmentObject var agent: AgentController
+    let id: String
+    let prompt: String
+    let options: [String]
+    let picked: Int?
+    let closed: Bool
+    let corners: Corners
+
+    var body: some View {
+        let locked = picked != nil || closed
+        VStack(alignment: .leading, spacing: 12) {
+            Text(prompt).appText(15.5, lineHeight: 1.6).foregroundStyle(T.ink)
+            VStack(spacing: 8) {
+                ForEach(Array(options.enumerated()), id: \.offset) { i, o in
+                    let sel = picked == i
+                    Button { agent.pickOption(id, i) } label: {
+                        HStack {
+                            Text(o).font(.app(15)).foregroundStyle(locked && !sel ? T.muted : T.ink).multilineTextAlignment(.leading)
+                            Spacer(minLength: 8)
+                            if sel {
+                                Circle().fill(T.primary).frame(width: 30, height: 30)
+                                    .overlay { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)).foregroundStyle(.white) }
+                                    .transition(.scale.combined(with: .opacity))
+                            }
+                        }
+                        .padding(.leading, 14).padding(.trailing, 8)
+                        .frame(minHeight: 48)
+                        .contentShape(Rectangle())
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .strokeBorder(sel ? T.ink : T.dashed, style: sel ? StrokeStyle(lineWidth: 1.5) : StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                        }
+                    }
+                    .buttonStyle(PressableStyle())
+                    .disabled(locked)
+                    .accessibilityAddTraits(sel ? .isSelected : [])
+                }
+            }
+            .animation(.easeOut(duration: 0.2), value: picked)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 16)
+        .bubble(T.surface, corners)
+        .modifier(MaxWidth(fraction: 0.94, alignment: .leading, fill: true))
+    }
+}
+
+// MARK: - 目标卡（293）
+
+struct GoalCard: View {
+    @EnvironmentObject var store: AppStore
+    let goalId: String
+    var corners: Corners = .all
+
+    var body: some View {
+        let g = store.goal(goalId)
+        Button { if g != nil { store.path.append(.goal(goalId)) } } label: {
+            HStack(spacing: 14) {
+                ColorDumbbell().padding(.leading, -4)
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(g?.title ?? "目标已删除").font(.app(16, .semibold)).foregroundStyle(g == nil ? T.muted : T.ink)
+                        if let g { Text("\(TimeUtil.daysLabel(g.days)) \(g.time)").font(.app(13)).foregroundStyle(T.muted) }
+                    }
+                    Spacer()
+                    if g != nil { Icon("chevron-right", size: 16) }
+                }
+                .frame(minHeight: 80)
+            }
+            .padding(.leading, 16).padding(.trailing, 14)
+            .frame(width: 293)
+            .bubble(T.surface, corners)
+        }
+        .buttonStyle(PressableStyle())
+        .disabled(g == nil)
+    }
+}
+
+// MARK: - 到点提醒
+
+private struct ReminderBubble: View {
+    @EnvironmentObject var store: AppStore
+    @EnvironmentObject var agent: AgentController
+    let id: String
+    let reminder: Reminder
+    let corners: Corners
+
+    var body: some View {
+        let done = store.records(reminder.goalId)[reminder.date]?.done ?? []
+        let canAlt = reminder.alt == nil && done.isEmpty && reminder.date == TimeUtil.key()
+        VStack(alignment: .leading, spacing: 10) {
+            Text(reminder.text).appText(15.5, lineHeight: 1.6).foregroundStyle(T.ink)
+            // 次要操作：视觉上弱于打卡
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) { altLabel; alts(canAlt) }
+                VStack(alignment: .leading, spacing: 6) { altLabel; HStack(spacing: 6) { alts(canAlt) } }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)   // 换行时撑满气泡
+        .padding(.horizontal, 16).padding(.top, 11).padding(.bottom, 12)
+        .bubble(T.surface, corners)
+        .modifier(MaxWidth(fraction: 0.94, alignment: .leading))
+    }
+
+    private var altLabel: some View { Text("不方便的话").font(.app(13)).foregroundStyle(T.muted).padding(.trailing, 2) }
+
+    @ViewBuilder private func alts(_ enabled: Bool) -> some View {
+        ForEach(Array(["推迟 30 分钟", "今天跳过"].enumerated()), id: \.offset) { i, t in
+            let sel = reminder.alt == i
+            Button { agent.pickAlt(id, i) } label: {
+                Text(t).font(.app(13))
+                    .foregroundStyle(reminder.alt == nil ? T.ink2 : (sel ? T.ink : T.muted))
+                    .padding(.horizontal, 12).frame(height: 32)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .strokeBorder(sel ? T.ink : T.dashed, style: sel ? StrokeStyle(lineWidth: 1.5) : StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+                    }
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(PressableStyle())
+            .disabled(!enabled)
+        }
+    }
+}
+
+private struct ReminderVideos: View {
+    @EnvironmentObject var store: AppStore
+    @EnvironmentObject var agent: AgentController
+    @Environment(\.openURL) private var openURL
+    let id: String
+    let reminder: Reminder
+
+    var body: some View {
+        let done = store.records(reminder.goalId)[reminder.date]?.done ?? []
+        let editable = reminder.alt == nil && reminder.date == TimeUtil.key()
+        let n = reminder.videoIds.count
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(Array(reminder.videoIds.enumerated()), id: \.element) { i, vid in
+                    if let v = Library.video(vid) {
+                        let on = done.contains(vid)
+                        VStack(alignment: .leading, spacing: 8) {
+                            Button { if let u = URL(string: v.url) { openURL(u) } } label: {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Cover(video: v, badge: n > 1 ? "\(i + 1)/\(n)" : fmtDuration(v.minutes), badgeLeading: true, hint: "视频封面", playSize: 22)
+                                        .aspectRatio(3 / 4, contentMode: .fit)
+                                    Text(v.title).appText(13, .semibold, lineHeight: 1.45).foregroundStyle(T.ink)
+                                        .lineLimit(2, reservesSpace: true).padding(.horizontal, 6)
+                                }
+                            }
+                            .buttonStyle(PressableStyle())
+                            Button { agent.toggleCheck(id, vid) } label: {
+                                HStack(spacing: 8) {
+                                    CheckCircle(on: on)
+                                    Text(on ? "已打卡" : "完成打卡").font(.app(14, .semibold)).foregroundStyle(T.ink)
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.horizontal, 6).frame(height: 40).contentShape(Rectangle())
+                            }
+                            .buttonStyle(PressableStyle())
+                            .disabled(!editable)
+                            .padding(.top, -4)
+                            .accessibilityAddTraits(on ? .isSelected : [])
+                        }
+                        .padding(6)
+                        .frame(width: 144)
+                        .background(T.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+                    }
+                }
+            }
+            .padding(.trailing, T.margin)
+        }
+        .padding(.trailing, -T.margin)
+    }
+}
+
+/// 打卡后的回复：根据打卡数据实时计算，再点可取消
+private struct ReminderReply: View {
+    @EnvironmentObject var store: AppStore
+    let messageId: String
+    let reminder: Reminder
+
+    var body: some View {
+        let done = store.records(reminder.goalId)[reminder.date]?.done ?? []
+        let n = reminder.videoIds.filter(done.contains).count
+        let total = reminder.videoIds.count
+        if n > 0, reminder.alt == nil, let g = store.goal(reminder.goalId) {
+            let endOfDay = TimeUtil.addDays(TimeUtil.date(reminder.date), 1).addingTimeInterval(-60)
+            let streak = TimeUtil.streak(g, store.records(g.id), now: endOfDay)
+            let text = total == 1 ? "漂亮，连续 \(streak) 天了。"
+                : n == total ? "\(total) 个全部完成，太厉害了。连续 \(streak) 天。"
+                : "记下了，今天已完成 \(n) / \(total)，连续 \(streak) 天。接着练的话，练完再点就好。"
+            let showLink = total == 1 || n == total
+            HStack(alignment: .firstTextBaseline, spacing: 0) {
+                (Text(text) + Text(showLink ? " " : ""))
+                if showLink {
+                    Button("看看进度") { store.path.append(.goal(g.id)) }
+                        .font(.app(15.5, .semibold)).foregroundStyle(T.ink).underline()
+                }
+            }
+            .appText(15.5, lineHeight: 1.6).foregroundStyle(T.ink)
+            .frame(maxWidth: .infinity, alignment: .leading)   // 换行时撑满气泡
+            .padding(.horizontal, 16).padding(.vertical, 11)
+            .bubble(T.surface, .all)
+            .modifier(MaxWidth(fraction: 0.94, alignment: .leading))
+            .transition(.opacity)
+        }
+    }
+}

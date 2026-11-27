@@ -1,0 +1,76 @@
+// ──────────────────────────────────────────────────────────────
+// Agent / Runtime / AgentController.swift
+//
+// 【层】Runtime（运行时）
+// 【职责】界面调用 Agent 的唯一入口（事件路由）：
+//        - 用户发消息、点选项、点连接、挑完视频、点「修改计划」→ 转成事件交给 AgentBrain
+//        - 不需要模型判断的确定性操作在这里直接处理（比如小红书连接、提交视频）
+//        到点提醒、打卡、推迟、跳过在 Agent/Proactive/ReminderEngine.swift（同一个类的 extension）
+// ──────────────────────────────────────────────────────────────
+
+import Foundation
+import SwiftUI
+
+@MainActor
+final class AgentController: ObservableObject {
+    let store: AppStore
+    let actions: AgentActions
+    private(set) lazy var brain = AgentBrain(store: store, actions: actions)
+
+    init(store: AppStore) {
+        self.store = store
+        self.actions = AgentActions(store: store)
+    }
+
+    // MARK: 对话
+
+    func send(_ raw: String) {
+        let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !t.isEmpty, !store.agentBusy else { return }
+        store.push(.text(role: .user, text: t))
+        Task { await brain.onUserText(t) }
+    }
+
+    func pickOption(_ id: String, _ index: Int) {
+        guard !store.agentBusy, let m = store.message(id),
+              case let .options(p, opts, picked, closed, purpose, g) = m.kind, picked == nil, !closed else { return }
+        store.update(id) { $0 = .options(prompt: p, options: opts, picked: index, closed: false, purpose: purpose, goalId: g) }
+        store.state.pendingOptionId = nil
+        store.push(.text(role: .user, text: opts[index]))
+        Task { await brain.onOptionPicked(messageId: id, index: index, label: opts[index]) }
+    }
+
+    /// TODO: 换成真实的小红书授权（OAuth / 读取收藏夹）
+    func connect(_ id: String) {
+        store.update(id) { $0 = .connect(.connecting) }
+        Task {
+            try? await Task.sleep(nanoseconds: 1_200_000_000)
+            store.update(id) { $0 = .connect(.done) }
+            store.state.connected = true
+            store.log("连接了小红书收藏夹")
+            store.push(.status("已连接小红书收藏夹"))
+            // 搜收藏要几秒，先由 App 说一句填补等待（固定文案，立刻出现；模型那边会被告知不要重复）
+            actions.say("连上啦～我去翻翻你的 \(Library.favoritesTotal) 条收藏，稍等哦！")
+            await brain.onConnected()
+        }
+    }
+
+    func submitVideos(_ ids: [String], goalId: String?) {
+        guard !ids.isEmpty else { return }
+        store.path = []
+        store.tab = .chat
+        if let goalId {
+            _ = try? actions.updateGoal(goalId, videoIds: ids)
+            store.push(.status("训练视频已更新为 \(ids.count) 个"))
+        } else {
+            store.push(.status("\(ids.count) 个视频已加入训练计划"))
+        }
+        Task { await brain.onVideosPicked(ids, goalId: goalId) }
+    }
+
+    func requestModify(_ goalId: String) {
+        store.path = []
+        store.tab = .chat
+        Task { await brain.onModifyRequested(goalId: goalId) }
+    }
+}

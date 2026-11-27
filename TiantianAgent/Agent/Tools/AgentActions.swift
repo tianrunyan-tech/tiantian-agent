@@ -1,0 +1,74 @@
+// ──────────────────────────────────────────────────────────────
+// Agent / Tools / AgentActions.swift
+//
+// 【层】Tools（工具层）
+// 【职责】Agent 能对 App 做的所有「动作」的执行者。模型调用工具、
+//        App 的确定性逻辑（提醒、打卡）都通过这里改数据、往对话里放东西。
+// 【组成】按职责拆在几个文件里，都是 AgentActions 的 extension：
+//        - AgentActions.swift   本文件：类定义 + 对话展示类动作（说话、卡片、选项）
+//        - GoalActions.swift    目标的增删改
+//        - MemoryStore.swift    记忆的读写检索（Agent/Memory）
+//        - ToolRegistry.swift   工具定义 + 「模型调用 → 动作」的分发
+// ──────────────────────────────────────────────────────────────
+
+import Foundation
+
+@MainActor
+final class AgentActions {
+    let store: AppStore
+    init(store: AppStore) { self.store = store }
+
+    /// 工具执行失败时抛出，message 会作为 tool 结果回传给模型（is_error）
+    struct ToolError: Error { let message: String }
+}
+
+// MARK: - 对话展示类动作
+
+extension AgentActions {
+
+    func say(_ text: String) {
+        // 空行合并成单个换行，去掉行尾空格（气泡更紧凑）
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: #"[ \t]+\n"#, with: "\n", options: .regularExpression)
+            .replacingOccurrences(of: #"\n\s*\n+"#, with: "\n", options: .regularExpression)
+        guard !t.isEmpty else { return }
+        store.push(.text(role: .agent, text: t))
+    }
+
+    /// 连接卡 + 卡片前的定稿文案（产品确定的原话，只替换需求词）
+    func showConnectCard(need: String) {
+        say("好呀～想\(need)的话，我先从你小红书收藏过的视频里帮你挑，都是你自己存过的，会更合你口味。\n需要先连一下你的小红书收藏夹，我只看你的收藏，不会发布或改动任何东西～")
+        store.push(.connect(store.state.connected ? .done : .idle))
+    }
+
+    func showResults(_ ids: [String], title: String = "燃脂跟练", goalId: String? = nil) {
+        store.push(.results(videoIds: ids, title: title, goalId: goalId))
+    }
+
+    @discardableResult
+    func ask(_ prompt: String, _ options: [String], purpose: OptionPurpose = .free, goalId: String? = nil) -> String {
+        closePendingOptions()
+        let m = ChatMessage(kind: .options(prompt: prompt, options: options, picked: nil, closed: false, purpose: purpose, goalId: goalId))
+        store.pushMessage(m)
+        store.state.pendingOptionId = m.id
+        return m.id
+    }
+
+    /// 用户直接打字作答后，之前的选项整体失效
+    func closePendingOptions() {
+        guard let id = store.state.pendingOptionId else { return }
+        store.update(id) { k in
+            if case let .options(p, o, picked, _, purpose, g) = k, picked == nil {
+                k = .options(prompt: p, options: o, picked: nil, closed: true, purpose: purpose, goalId: g)
+            }
+        }
+        store.state.pendingOptionId = nil
+    }
+
+    func showGoalCard(_ id: String) {
+        // 同一张目标卡不连着出现两次（create_goal 已自动显示，模型可能又调一次 show_goal_card）
+        if case .goal(id)? = store.lastMessage?.kind { return }
+        store.push(.goal(goalId: id))
+    }
+
+}

@@ -1,0 +1,184 @@
+// ──────────────────────────────────────────────────────────────
+// UI/Screens/Chat/ChatView.swift
+//
+// 【层】UI / Screens（页面）
+// 【职责】对话页：顶部标题栏、消息列表、输入框、回到底部按钮。
+//         往上翻记录时，Agent 的新消息不会把人拽回底部。
+// ──────────────────────────────────────────────────────────────
+
+import SwiftUI
+
+struct ChatView: View {
+    @EnvironmentObject var store: AppStore
+    @EnvironmentObject var agent: AgentController
+    /// 是否跟随最新消息。只由用户的操作决定（不靠滚动位置测量，避免新卡片出现时误判）：
+    /// - 用户手指往上拖 → 关（开始看历史，Agent 的新消息不把人拽回底部）
+    /// - 用户自己滚回底部 / 点回到底部按钮 / 自己发消息 → 开
+    @State private var following = true
+    @State private var viewportHeight: CGFloat = 0
+
+    var body: some View {
+        VStack(spacing: 0) {
+            header
+            ScrollViewReader { proxy in
+                ScrollView {
+                    MessageList(messages: store.state.messages, typing: store.typing)
+                        .padding(.horizontal, T.margin)
+                        .padding(.top, 8)
+                        .padding(.bottom, 12)
+                    Color.clear.frame(height: 1).id("bottom")
+                        .background(GeometryReader { g in
+                            Color.clear.preference(key: BottomMarkerKey.self, value: g.frame(in: .named("chat")).maxY)
+                        })
+                }
+                .coordinateSpace(name: "chat")
+                .background(GeometryReader { g in
+                    Color.clear
+                        .onAppear { viewportHeight = g.size.height }
+                        .onChange(of: g.size.height) { _, h in viewportHeight = h }
+                })
+                // 用户自己滚回底部附近 → 重新开始跟随
+                .onPreferenceChange(BottomMarkerKey.self) { y in
+                    if !following, y <= viewportHeight + 40 { withAnimation(.easeOut(duration: 0.2)) { following = true } }
+                }
+                // 用户手指往下拖（内容往下走 = 往上翻历史）→ 停止跟随
+                .simultaneousGesture(DragGesture(minimumDistance: 12).onChanged { v in
+                    if v.translation.height > 24, following { withAnimation(.easeOut(duration: 0.2)) { following = false } }
+                })
+                .defaultScrollAnchor(.bottom)
+                .simultaneousGesture(TapGesture().onEnded { hideKeyboard() })
+                .scrollDismissesKeyboard(.interactively)
+                // 往上翻看记录时，Agent 的新消息不把人拽回底部；自己发的消息总是滚到底
+                .onChange(of: store.state.messages.count) { _, _ in
+                    if lastIsUser { following = true }
+                    if following { scrollDown(proxy) }
+                }
+                .onChange(of: store.typing) { _, _ in if following { scrollDown(proxy) } }
+                .onChange(of: store.state.records) { _, _ in if following { scrollDown(proxy) } }
+                // LazyVStack 的高度一开始是估算的，第一次滚到底可能滚过头露出空白；等布局稳定后再滚一次
+                .onAppear { proxy.scrollTo("bottom", anchor: .bottom); scrollDown(proxy) }
+                // 键盘弹起后仍停在最新消息
+                .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
+                    if following { scrollDown(proxy) }
+                }
+                .overlay(alignment: .bottom) {
+                    if !following {
+                        ScrollToBottomButton { following = true; scrollDown(proxy) }
+                            .padding(.bottom, 12)
+                            .transition(.scale(scale: 0.6).combined(with: .opacity))
+                    }
+                }
+            }
+            Composer()
+        }
+        .background(T.bg)
+    }
+
+    private var lastIsUser: Bool {
+        if case .text(.user, _)? = store.state.messages.last?.kind { return true }
+        return false
+    }
+
+    /// 新消息带入场动画、LazyVStack 也要先量高度，所以等布局稳定后再滚一次
+    private func scrollDown(_ proxy: ScrollViewProxy) {
+        withAnimation(.easeOut(duration: 0.25)) { proxy.scrollTo("bottom", anchor: .bottom) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+            withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo("bottom", anchor: .bottom) }
+        }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Image("Avatar").resizable().scaledToFit().frame(width: 38, height: 38)
+            Text("天天的个人助理").font(.app(16, .semibold)).foregroundStyle(T.ink)
+            Spacer()
+            // 设计稿里「更多菜单（待定义）」
+            Button { store.showToast("更多功能即将上线") } label: {
+                Image(systemName: "ellipsis").font(.system(size: 18, weight: .bold)).foregroundStyle(T.ink)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel("更多")
+        }
+        .padding(.leading, 16).padding(.trailing, 8)
+        .frame(height: 50)
+        .background(T.bg)
+    }
+}
+
+private struct BottomMarkerKey: PreferenceKey {
+    static var defaultValue: CGFloat = 0
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value = nextValue() }
+}
+
+/// 回到底部：往上翻记录时出现在输入框上方正中，点一下滚回最新消息
+private struct ScrollToBottomButton: View {
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "arrow.down")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(T.ink)
+                .frame(width: 36, height: 36)
+                .background(T.bg, in: Circle())
+                .overlay(Circle().strokeBorder(T.line, lineWidth: 1))
+                .shadow(color: .black.opacity(0.08), radius: 8, y: 2)
+                .frame(width: 44, height: 44)
+                .contentShape(Circle())
+        }
+        .buttonStyle(PressableStyle())
+        .accessibilityLabel("回到最新消息")
+    }
+}
+
+/// 输入框：语音 / 文本 / 相机 / 加号；有文字时加号换成发送
+struct Composer: View {
+    @EnvironmentObject var store: AppStore
+    @EnvironmentObject var agent: AgentController
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack(spacing: 0) {
+            iconButton("voice", label: "按住说话") { store.showToast("语音输入下一版接入") }
+            TextField("发消息或按住说话…", text: $text, axis: .vertical)
+                .font(.app(15))
+                .foregroundStyle(T.ink)
+                .lineLimit(1...4)
+                .focused($focused)
+                .submitLabel(.send)
+                .onSubmit(send)
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                iconButton("camera", label: "拍照") { store.showToast("拍照下一版接入") }
+                iconButton("plus", label: "添加") { store.showToast("附件下一版接入") }
+            } else {
+                Button(action: send) {
+                    Image(systemName: "arrow.up").font(.system(size: 15, weight: .bold)).foregroundStyle(.white)
+                        .frame(width: 36, height: 36)
+                        .background(store.agentBusy ? T.dashed : T.primary, in: Circle())
+                        .frame(width: 44, height: 44)
+                }
+                .disabled(store.agentBusy)
+                .accessibilityLabel("发送")
+            }
+        }
+        .padding(.horizontal, 4)
+        .frame(minHeight: 52)
+        .background(T.surface, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .padding(.horizontal, T.margin)
+        .padding(.vertical, 8)
+        .background(T.bg)
+    }
+
+    private func send() {
+        let t = text
+        guard !t.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !store.agentBusy else { return }
+        text = ""
+        agent.send(t)
+    }
+
+    private func iconButton(_ icon: String, label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Icon(icon, size: 20).frame(width: 44, height: 44).contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(label)
+    }
+}

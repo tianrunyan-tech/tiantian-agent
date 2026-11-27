@@ -1,0 +1,124 @@
+// ──────────────────────────────────────────────────────────────
+// Agent/Proactive/ReminderWriter.swift
+//
+// 【层】Proactive（主动行为）
+// 【职责】写到点提醒的文案。
+//         system prompt = REMINDER.md（通用规则）+ <场景>.reminder.md（该场景的写法）
+//         user 输入   = 今天的真实数据（Facts：视频、时长、Day N、连续天数、里程碑、感受、记忆）
+// 【兜底】请求失败或 8 秒没回来 → fallback()，同样结构的模板，数字全部来自数据，
+//         保证提醒一定准时出现。
+// ──────────────────────────────────────────────────────────────
+
+import Foundation
+
+@MainActor
+enum ReminderWriter {
+
+    // MARK: 提醒的 system prompt = REMINDER.md（通用规则）+ <场景>.reminder.md
+
+
+
+    static func system(for scenario: Scenario) -> String {
+        PromptLibrary.reminder + "\n\n# \(scenario.name)场景的提醒写法\n\n" + scenario.reminderGuide
+    }
+
+    // MARK: 今天的数据
+
+    struct Facts {
+        var scenario: Scenario
+        var period: String          // 今早 / 中午 / 下午 / 今晚
+        var videos: [Video]
+        var totalMinutes: Int
+        var dayNumber: Int          // 今天练完是第几次（累计）
+        var streakBefore: Int       // 截至昨天的连续天数
+        var streakIfDone: Int       // 今天练完后的连续天数
+        var milestone: String?
+        var brokeStreak: Bool
+        var skippedYesterday: Bool
+        var postponed: Bool
+        var recentFeelings: [String]
+        var memory: [String]
+        var goalTitle: String
+    }
+
+    static func facts(goal g: Goal, videoIds: [String], store: AppStore, postponed: Bool, now: Date = Date()) -> Facts {
+        let rec = store.records(g.id)
+        let today = TimeUtil.key(now)
+        let yesterday = TimeUtil.addDays(now, -1)
+        // 截至昨天的连续天数 = 以「昨天」为终点算
+        let endOfYesterday = TimeUtil.cal.startOfDay(for: now).addingTimeInterval(-60)
+        var streakBefore = TimeUtil.streak(g, rec, now: endOfYesterday)
+        if let r = rec[today], !r.done.isEmpty { streakBefore = TimeUtil.streak(g, rec, now: now) - 1 } // 今天已经练过（推迟后）
+        let streakIfDone = streakBefore + 1
+        let totalBefore = rec.filter { $0.key != today && !$0.value.done.isEmpty }.count
+        let milestones: [Int: String] = [3: "连续 3 天", 7: "连续一周", 14: "连续两周", 21: "连续 21 天", 30: "连续一个月", 50: "连续 50 天", 100: "连续 100 天"]
+        let h = TimeUtil.cal.component(.hour, from: now)
+        let period = h < 11 ? "今早" : h < 13 ? "中午" : h < 18 ? "下午" : "今晚"
+        let vids = videoIds.compactMap(Library.video)
+        let feelings = rec.keys.sorted(by: >).compactMap { rec[$0]?.feeling }.prefix(3)
+        // 昨天本该练、却没练也没主动跳过 → 断了
+        let ydRec = rec[TimeUtil.key(yesterday)]
+        let hadHistory = totalBefore > 0
+        let broke = hadHistory && streakBefore == 0
+        return Facts(
+            scenario: g.scenario ?? .fitness, period: period, videos: vids, totalMinutes: vids.map(\.minutes).reduce(0, +),
+            dayNumber: totalBefore + 1, streakBefore: streakBefore, streakIfDone: streakIfDone,
+            milestone: milestones[streakIfDone], brokeStreak: broke,
+            skippedYesterday: ydRec?.skipped == true, postponed: postponed,
+            recentFeelings: Array(feelings), memory: store.state.memory.map(\.fact), goalTitle: g.title)
+    }
+
+    static func factsText(_ f: Facts) -> String {
+        let vids = f.videos.enumerated().map { i, v in
+            "\(i + 1). 「\(v.title)」\(v.minutes) 分钟；特点：\(v.reasons.joined(separator: "，"))"
+        }.joined(separator: "\n")
+        return """
+        目标：\(f.goalTitle)
+        时段：\(f.period)
+        今天的视频（\(f.videos.count) 个，共 \(f.totalMinutes) 分钟）：
+        \(vids)
+        day_number：\(f.dayNumber)
+        截至昨天连续：\(f.streakBefore) 天；今天练完连续：\(f.streakIfDone) 天
+        milestone：\(f.milestone ?? "无")
+        broke_streak：\(f.brokeStreak)
+        skipped_yesterday：\(f.skippedYesterday)
+        postponed：\(f.postponed)
+        最近的训练感受：\(f.recentFeelings.isEmpty ? "暂无" : f.recentFeelings.joined(separator: "、"))
+        关于天天的记忆：\(f.memory.isEmpty ? "暂无" : f.memory.joined(separator: "；"))
+        """
+    }
+
+    // MARK: 生成
+
+    /// 模型生成，8 秒内没回来就用模板
+    static func write(_ f: Facts) async -> String {
+        let task = Task { try await LLMText.complete(system: system(for: f.scenario), user: factsText(f)) }
+        let timeout = Task { try await Task.sleep(nanoseconds: 8_000_000_000); task.cancel() }
+        defer { timeout.cancel() }
+        guard let text = try? await task.value else { return fallback(f) }
+        // 空行合并成单个换行（和设计样板一致，气泡更紧凑）
+        let t = text.trimmingCharacters(in: .whitespacesAndNewlines).trimmingCharacters(in: CharacterSet(charactersIn: "\"“”"))
+            .replacingOccurrences(of: #"\n\s*\n+"#, with: "\n", options: .regularExpression)
+        return t.isEmpty ? fallback(f) : t
+    }
+
+    /// 兜底模板（网络失败或超时时用）：同样的结构，数字全部来自数据
+    static func fallback(_ f: Facts) -> String {
+        let single = f.videos.count == 1
+        let open = f.postponed
+            ? "半小时到了，现在开始刚好，今天 \(f.totalMinutes) 分钟。"
+            : "到时间啦，\(f.period)的 \(f.totalMinutes) 分钟燃脂跟练开始！"
+        let ready = single ? "视频帮你准备好啦：" : "\(f.videos.count) 个视频已经帮你准备好了，每完成 1 个就点一下打卡："
+        let tip: String
+        if single, let v = f.videos.first {
+            tip = "\(v.reasons.dropFirst().joined(separator: "、"))，跟着做就行，中间累了可以放慢，但尽量别停。"
+        } else {
+            tip = "按顺序来，练到哪算哪，只完成一部分也算今天练过。"
+        }
+        var extra = ""
+        if let m = f.milestone { extra = "今天练完就是\(m)了，真不容易。\n" }
+        else if f.brokeStreak { extra = "欢迎回来，今天接上就好。\n" }
+        let close = "练完在视频下面点一下打卡就好，也可以告诉我感觉怎么样（太轻松 / 刚刚好 / 太累），我帮你记进跟踪表，今天就是 Day \(f.dayNumber)。"
+        return [open, ready, tip].joined(separator: "\n") + "\n" + extra + close
+    }
+}

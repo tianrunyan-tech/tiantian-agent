@@ -1,0 +1,416 @@
+[
+  {
+    "type": "function",
+    "function": {
+      "name": "show_connect_card",
+      "description": "显示「连接小红书收藏夹」卡片。App 会在卡片前自动说定稿的引导语（「好呀～想{need}的话，我先从你小红书收藏过的视频里帮你挑……」），所以调用这个工具时你自己不要说任何话。调用后本轮结束，天天点「一键连接」后你会收到【App 事件】。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "need": {
+            "type": "string",
+            "description": "天天的需求，2–4 个字，会填进引导语，例如「减脂」「塑形」「练腹肌」"
+          }
+        },
+        "required": [
+          "need"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "search_favorites",
+      "description": "在用户已连接的小红书收藏夹里搜索视频，返回视频的 id、标题、时长和特点。不会显示任何东西给用户。未连接时会报错。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "搜索关键词，例如「燃脂 跟练」「拉伸」"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "show_video_results",
+      "description": "把一组视频以结果卡片的形式显示给天天，点开后进入挑选页勾选。App 会先把 summary 作为一条消息说出来，再放卡片，所以调用这个工具时你自己不要另外说话。调用后本轮结束，挑选完成后你会收到【App 事件】。传 goal_id 表示给已有目标换视频。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "video_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "按推荐顺序排列的视频 id"
+          },
+          "title": {
+            "type": "string",
+            "description": "卡片标题，4–6 个字，例如「燃脂跟练」"
+          },
+          "goal_id": {
+            "type": "string",
+            "description": "可选。给已有目标换视频时填"
+          },
+          "summary": {
+            "type": "string",
+            "description": "卡片前要说的那句话。新挑视频时照健身手册里的定稿句式写；给已有目标换视频时写一句简短的引导，比如「好，挑一下想练哪些～」"
+          }
+        },
+        "required": [
+          "video_ids",
+          "title",
+          "summary"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "ask_options",
+      "description": "在一个气泡里显示问题和 2–3 个竖排选项让用户点选。用户点了之后，选项文字会作为用户消息发给你。选项要写成用户的口吻，例如「每天早上 7:00 提醒我」。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "question": {
+            "type": "string"
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "maxItems": 3
+          }
+        },
+        "required": [
+          "question",
+          "options"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "create_goal",
+      "description": "创建一个健身训练目标，App 会按时在对话里提醒并推送当天的视频。成功后自动在对话里显示目标卡。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "description": "目标名，例如「每天早上燃脂训练」。不填则自动生成"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 6
+            },
+            "description": "哪几天练，0=周日 … 6=周六"
+          },
+          "time": {
+            "type": "string",
+            "description": "提醒时间，24 小时制 HH:MM"
+          },
+          "video_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "rotate",
+              "all"
+            ],
+            "description": "rotate：每次练一个，轮换；all：每次全部连着练"
+          }
+        },
+        "required": [
+          "days",
+          "time",
+          "video_ids",
+          "mode"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "update_goal",
+      "description": "修改已有目标。只传要改的字段。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "goal_id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 6
+            }
+          },
+          "time": {
+            "type": "string",
+            "description": "HH:MM"
+          },
+          "video_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "rotate",
+              "all"
+            ]
+          }
+        },
+        "required": [
+          "goal_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "delete_goal",
+      "description": "删除一个目标，之后不再提醒。只有用户明确要删除时才调用。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "goal_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "goal_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "show_goal_card",
+      "description": "在对话里显示某个目标的卡片，用户点开能看详情和打卡记录。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "goal_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "goal_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "get_progress",
+      "description": "查询某个目标最近的打卡情况：连续天数、累计次数、最近 14 天每天练了哪些视频。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "goal_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "goal_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "record_feeling",
+      "description": "把天天今天训练后的感受记进跟踪表（当天的打卡记录）。天天说「刚刚好」「有点累」「太简单了」这类话时调用。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "goal_id": {
+            "type": "string"
+          },
+          "feeling": {
+            "type": "string",
+            "enum": [
+              "太轻松",
+              "刚刚好",
+              "太累"
+            ]
+          },
+          "note": {
+            "type": "string",
+            "description": "可选，天天原话里有用的细节，比如「膝盖有点酸」"
+          }
+        },
+        "required": [
+          "goal_id",
+          "feeling"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "memory_write",
+      "description": "写一条长期记忆。kind=user 写进 USER.md（关于天天本人的事实）；kind=note 写进 MEMORY.md（约定、经验、偏好）。一次一条，简短陈述句。写完会出现在之后每轮的 <context> 里。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "note"
+            ]
+          },
+          "fact": {
+            "type": "string",
+            "description": "例如「膝盖不太好，避免跳跃动作」"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "user_said",
+              "inferred"
+            ],
+            "description": "天天亲口说的用 user_said；你推断的用 inferred"
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "确定",
+              "可能"
+            ]
+          }
+        },
+        "required": [
+          "kind",
+          "fact",
+          "source",
+          "confidence"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "memory_update",
+      "description": "改写一条已有记忆（新信息和旧记忆冲突时用）。memory_id 是 <context> 里方括号中的 id。天天亲口说的记忆，只有天天本人的新说法才能改。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "memory_id": {
+            "type": "string"
+          },
+          "fact": {
+            "type": "string"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "user_said",
+              "inferred"
+            ]
+          },
+          "confidence": {
+            "type": "string",
+            "enum": [
+              "确定",
+              "可能"
+            ]
+          }
+        },
+        "required": [
+          "memory_id",
+          "fact",
+          "source",
+          "confidence"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "memory_forget",
+      "description": "删除一条记忆。只在天天要求忘掉、或记忆明显错了时用。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "memory_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "memory_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
+      "name": "memory_search",
+      "description": "按关键词搜索全部记忆和过去 60 天的日记（App 自动记下的事：建目标、提醒、打卡、跳过、推迟等）。回答以前的事、具体日期、偏好之前先查。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "关键词，空格分隔，命中任意一个即返回"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+]

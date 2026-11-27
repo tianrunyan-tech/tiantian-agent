@@ -1,0 +1,149 @@
+// ──────────────────────────────────────────────────────────────
+// Agent / Tools / ToolRegistry.swift
+//
+// 【层】Tools（工具层）
+// 【职责】1. 提供给模型的工具定义（来自 Prompts/Tools/tools.json）
+//        2. 把模型的一次工具调用（name + JSON 参数）分发到 AgentActions 的具体动作，
+//           并把结果序列化成文本回传给模型
+// 【约定】展示类工具（会在对话里放卡片）返回 waitHint，让模型结束本轮、等天天操作；
+//        天天操作后 App 会以「【App 事件】」开头的用户消息通知模型。
+// 【加工具】1) tools.json 里加定义  2) 下面 switch 里加一个 case  3) 需要的话在对应 Actions 文件里加实现
+// ──────────────────────────────────────────────────────────────
+
+import Foundation
+
+enum ToolDefs {
+    /// OpenAI function 格式的工具清单，原样放进请求的 tools 字段
+    static var json: JSONValue { PromptLibrary.tools }
+
+    /// 终结类工具：放出一张需要天天操作的卡片，卡片前的话由工具按定稿文案自己说。
+    /// 执行后本轮立刻结束（AgentBrain 不再请求模型），等天天操作后以【App 事件】继续。
+    static let endsTurn: Set<String> = ["show_connect_card", "show_video_results"]
+}
+
+extension AgentActions {
+
+    /// 执行一次 tool_use，返回 (结果文本, 是否出错)
+    func execute(name: String, input: JSONValue) async -> (String, Bool) {
+        do {
+            let out = try await run(name: name, input: input)
+            return (JSONValue.from(out).compactString, false)
+        } catch let e as ToolError {
+            return (e.message, true)
+        } catch {
+            return (error.localizedDescription, true)
+        }
+    }
+
+    private func run(name: String, input: JSONValue) async throws -> Any {
+        let waitHint = "已显示给用户。本轮到此结束：不要再输出任何文字，等天天操作。"
+        switch name {
+        case "show_connect_card":
+            if store.state.connected { return ["ok": true, "note": "已经连接过了，不需要再连接"] }
+            showConnectCard(need: input["need"]?.string ?? "减脂")
+            return ["ok": true, "note": waitHint]
+
+        case "search_favorites":
+            guard store.state.connected else { throw ToolError(message: "小红书收藏夹还没连接") }
+            let q = input["query"]?.string ?? ""
+            let vids = Library.search(q)
+            return ["total_favorites": Library.favoritesTotal, "matched": vids.count, "videos": vids.map {
+                ["id": $0.id, "title": $0.title, "minutes": $0.minutes, "features": $0.reasons, "tags": $0.tags] as [String: Any]
+            }]
+
+        case "show_video_results":
+            let ids = (input["video_ids"]?.stringArray ?? []).filter { Library.video($0) != nil }
+            guard !ids.isEmpty else { throw ToolError(message: "video_ids 为空或无效") }
+            let goalId = input["goal_id"]?.string
+            if let goalId, store.goal(goalId) == nil { throw ToolError(message: "找不到目标 \(goalId)") }
+            if let summary = input["summary"]?.string { say(summary) }
+            showResults(ids, title: input["title"]?.string ?? "燃脂跟练", goalId: goalId)
+            return ["ok": true, "note": waitHint]
+
+        case "ask_options":
+            let opts = input["options"]?.stringArray ?? []
+            guard (2...3).contains(opts.count) else { throw ToolError(message: "options 需要 2–3 个") }
+            ask(input["question"]?.string ?? "", opts)
+            return ["ok": true, "note": waitHint]
+
+        case "create_goal":
+            if let existing = store.fitnessGoal {
+                throw ToolError(message: "已经有健身目标「\(existing.title)」(goal_id=\(existing.id))，请用 update_goal 修改")
+            }
+            let g = try createGoal(title: input["title"]?.string, days: input["days"]?.intArray ?? [],
+                                   time: input["time"]?.string ?? "", videoIds: input["video_ids"]?.stringArray ?? [],
+                                   mode: TrainMode(rawValue: input["mode"]?.string ?? "") ?? .rotate)
+            showGoalCard(g.id)
+            return ["ok": true, "goal_id": g.id, "title": g.title, "first_reminder_date": g.startDate,
+                    "first_reminder_relative": TimeUtil.relativeDay(TimeUtil.date(g.startDate)), "note": "目标卡已显示"]
+
+        case "update_goal":
+            guard let id = input["goal_id"]?.string else { throw ToolError(message: "缺少 goal_id") }
+            let g = try updateGoal(id, title: input["title"]?.string, days: input["days"]?.intArray, time: input["time"]?.string,
+                                   videoIds: input["video_ids"]?.stringArray, mode: input["mode"]?.string.flatMap(TrainMode.init))
+            return ["ok": true, "goal_id": g.id, "title": g.title, "days": g.days, "time": g.time, "video_ids": g.videoIds, "mode": g.mode.rawValue]
+
+        case "delete_goal":
+            guard let id = input["goal_id"]?.string, let goal = store.goal(id) else { throw ToolError(message: "找不到目标") }
+            // 敏感操作：App 弹窗确认，不靠模型自觉（仿 Muse 的审批卡）
+            let ok = await store.requestApproval(title: "删除「\(goal.title)」？", message: "删除后不再提醒，打卡记录也会一起清掉。", confirm: "删除")
+            guard ok else { return ["ok": false, "note": "天天在确认弹窗里取消了删除，目标保留。"] }
+            let g = try deleteGoal(id)
+            return ["ok": true, "deleted": g.title]
+
+        case "show_goal_card":
+            guard let id = input["goal_id"]?.string, store.goal(id) != nil else { throw ToolError(message: "找不到目标") }
+            showGoalCard(id)
+            return ["ok": true]
+
+        case "get_progress":
+            guard let id = input["goal_id"]?.string, let g = store.goal(id) else { throw ToolError(message: "找不到目标") }
+            let rec = store.records(id)
+            let recent: [[String: Any]] = (0..<14).map { i in
+                let d = TimeUtil.addDays(Date(), -i)
+                let r = rec[TimeUtil.key(d)]
+                return ["date": TimeUtil.key(d), "done": r?.done ?? [], "skipped": r?.skipped ?? false, "scheduled": TimeUtil.isScheduled(g, d)]
+            }
+            return ["streak_days": TimeUtil.streak(g, rec), "total_days": TimeUtil.total(rec), "recent_14_days": recent,
+                    "per_video": g.videoIds.map { ["id": $0, "times": TimeUtil.timesPracticed($0, rec)] as [String: Any] }]
+
+        case "record_feeling":
+            guard let id = input["goal_id"]?.string, let g = store.goal(id) else { throw ToolError(message: "找不到目标") }
+            guard let feeling = input["feeling"]?.string else { throw ToolError(message: "缺少 feeling") }
+            let day = TimeUtil.key()
+            var rec = store.records(g.id)
+            var r = rec[day] ?? DayRecord()
+            r.feeling = feeling
+            r.feelingNote = input["note"]?.string
+            rec[day] = r
+            store.state.records[g.id] = rec
+            store.log("记录感受：\(feeling)\(r.feelingNote.map { "（\($0)）" } ?? "")")
+            let recent = rec.keys.sorted(by: >).compactMap { rec[$0]?.feeling }.prefix(5)
+            return ["ok": true, "today_practiced": !r.done.isEmpty, "recent_feelings": Array(recent)]
+
+        case "memory_write":
+            guard let fact = input["fact"]?.string, !fact.isEmpty else { throw ToolError(message: "fact 为空") }
+            let m = memoryWrite(kind: input["kind"]?.string == "note" ? .note : .user, fact: fact,
+                                source: input["source"]?.string == "inferred" ? .inferred : .userSaid,
+                                confidence: input["confidence"]?.string ?? "确定")
+            return ["ok": true, "memory_id": m.id]
+
+        case "memory_update":
+            guard let id = input["memory_id"]?.string, let fact = input["fact"]?.string else { throw ToolError(message: "缺少 memory_id 或 fact") }
+            let m = try memoryUpdate(id, fact: fact, source: input["source"]?.string == "inferred" ? .inferred : .userSaid,
+                                     confidence: input["confidence"]?.string ?? "确定")
+            return ["ok": true, "memory_id": m.id]
+
+        case "memory_forget":
+            guard let id = input["memory_id"]?.string else { throw ToolError(message: "缺少 memory_id") }
+            let m = try memoryForget(id)
+            return ["ok": true, "forgot": m.fact]
+
+        case "memory_search":
+            return memorySearch(input["query"]?.string ?? "")
+
+        default:
+            throw ToolError(message: "未知工具 \(name)")
+        }
+    }
+}
