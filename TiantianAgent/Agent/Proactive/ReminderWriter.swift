@@ -74,16 +74,13 @@ enum ReminderWriter {
     }
 
     static func factsText(_ f: Facts) -> String {
-        let vids = f.videos.enumerated().map { i, v in
-            "\(i + 1). 「\(v.title)」\(v.minutes) 分钟；特点：\(v.reasons.joined(separator: "，"))"
-        }.joined(separator: "\n")
         return """
         目标：\(f.goalTitle)
         时段：\(f.period)
         练习时间：\(f.practiceTime)；minutes_until：\(f.minutesUntil)
-        今天的视频（\(f.videos.count) 个，共 \(f.totalMinutes) 分钟）：
-        \(vids)
+        今天的视频：\(f.videos.count) 个，共 \(f.totalMinutes) 分钟（标题和封面在卡片上，不用复述）
         day_number：\(f.dayNumber)
+        show_howto：\(f.dayNumber <= 2)
         截至昨天连续：\(f.streakBefore) 天；今天练完连续：\(f.streakIfDone) 天
         milestone：\(f.milestone ?? "无")
         broke_streak：\(f.brokeStreak)
@@ -116,17 +113,19 @@ enum ReminderWriter {
             : f.minutesUntil > 0
                 ? "还有 \(f.minutesUntil) 分钟就到\(f.period)的 \(f.totalMinutes) 分钟燃脂跟练啦！"
                 : "到时间啦，\(f.period)的 \(f.totalMinutes) 分钟燃脂跟练开始！"
-        let ready = single ? "视频帮你准备好啦：" : "\(f.videos.count) 个视频已经帮你准备好了，每完成 1 个就点一下打卡："
+        let ready = single ? "视频帮你准备好啦，" : "\(f.videos.count) 个视频已经帮你准备好了，"
         let tip: String
-        if single, let v = f.videos.first {
-            tip = "\(v.reasons.dropFirst().joined(separator: "、"))，跟着做就行，中间累了可以放慢，但尽量别停。"
+        if single {
+            tip = "跟着做就行，中间累了可以放慢，但尽量别停。"
         } else {
             tip = "按顺序来，练到哪算哪，只完成一部分也算今天练过。"
         }
         var extra = ""
         if let m = f.milestone { extra = "今天练完就是\(m)了，真不容易。\n" }
         else if f.brokeStreak { extra = "欢迎回来，今天接上就好。\n" }
-        let close = "练完在视频下面点一下打卡就好，也可以告诉我感觉怎么样（太轻松 / 刚刚好 / 太累），我帮你记进跟踪表，今天就是 Day \(f.dayNumber)。"
-        return [open, ready, tip].joined(separator: "\n") + "\n" + extra + close
+        // 前两次训练才教怎么打卡，之后天天已经会用了
+        let howto = f.dayNumber <= 2 ? (single ? "练完在视频下面点一下打卡就好，" : "每完成 1 个就在下面点一下打卡，") : ""
+        let close = "\(howto)\(howto.isEmpty ? "" : "也可以")告诉我感觉怎么样（太轻松 / 刚刚好 / 太累），我帮你记进跟踪表，今天就是 Day \(f.dayNumber)。"
+        return open + "\n" + ready + tip + "\n" + extra + close
     }
 }
