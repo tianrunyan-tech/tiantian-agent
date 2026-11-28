@@ -27,7 +27,7 @@ struct VideoPickerView: View {
                 .accessibilityLabel("返回对话")
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.app(28, .bold)).foregroundStyle(T.ink)
-                    Text("从你的 B 站收藏里挑出 \(videos.count) 个，选几个想练的").font(.app(13)).foregroundStyle(T.muted)
+                    Text(videos.count == 1 ? "从你的 B 站收藏里挑出 1 个，觉得合适就加进计划" : "从你的 B 站收藏里挑出 \(videos.count) 个，选几个想练的").font(.app(13)).foregroundStyle(T.muted)
                 }
                 .padding(.leading, 8)
             }

@@ -63,6 +63,12 @@ enum Bilibili {
         }
     }
 
+    /// 系统 cookie 里的 B 站登录还有效吗（之前扫过码）
+    static func isLoggedIn() async -> Bool {
+        guard let r = try? await get("https://api.bilibili.com/x/web-interface/nav") else { return false }
+        return ((r["data"] as? [String: Any])?["isLogin"] as? Bool) == true
+    }
+
     // MARK: 读收藏
 
     /// 读天天所有收藏夹里的视频（按收藏夹顺序、每个收藏夹里从新到旧），返回总收藏数和视频

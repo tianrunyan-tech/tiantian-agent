@@ -70,7 +70,7 @@ extension AgentActions {
             // 模型给每个视频写的要点（真实收藏没有现成的特点），存进视频，挑选页和提醒里用
             for n in input["notes"]?.array ?? [] {
                 guard let vid = n["id"]?.string else { continue }
-                Library.setNotes(vid, reasons: (n["points"]?.stringArray ?? []).map(Self.tidy), short: n["short"]?.string.map(Self.tidy))
+                Library.setNotes(vid, reasons: (n["points"]?.stringArray ?? []).map { Self.tidy($0).replacingOccurrences(of: #"\s*·\s*"#, with: " · ", options: .regularExpression) }, short: n["short"]?.string.map(Self.tidy))
             }
             if !Library.real.isEmpty { store.state.favVideos = Library.real }
             if let summary = input["summary"]?.string { say(summary) }

@@ -99,7 +99,7 @@ TiantianAgent/
 │  ├─ JobModels.swift            求职跟进、招聘帖、岗位状态
 │  └─ JSONValue.swift            任意 JSON 的类型安全表示
 ├─ Integrations/               外部系统
-│  ├─ BilibiliFavorites.swift    B 站收藏夹：扫码登录 + 读收藏（标题、封面、时长、UP 主、简介）
+│  ├─ BilibiliFavorites.swift    B 站收藏夹：扫码登录（已登录过就直接读）+ 读收藏（标题、封面、时长、UP 主、简介）
 │  ├─ FavoritesLibrary.swift     健身视频来源：连接后是 B 站真实视频，没连接是 6 个示例视频
 │  ├─ XiaohongshuJobs.swift      小红书招聘帖（目前是模拟数据）
 │  └─ Notifications.swift        iOS 系统通知

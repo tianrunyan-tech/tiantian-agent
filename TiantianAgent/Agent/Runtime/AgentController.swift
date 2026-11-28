@@ -73,8 +73,9 @@ final class AgentController: ObservableObject {
     func connect(_ id: String) {
         Task {
             do {
+                // 之前扫码登录过、B 站登录还有效：直接读收藏，不用再扫
+                var confirmed = await Bilibili.isLoggedIn()
                 // 二维码 3 分钟过期，过期了自动换一张新的（最多换 3 次，约 10 分钟）；每 1.5 秒问一次扫没扫
-                var confirmed = false
                 for _ in 0..<4 where !confirmed {
                     let qr = try await Bilibili.qrGenerate()
                     connectQR = qr.url

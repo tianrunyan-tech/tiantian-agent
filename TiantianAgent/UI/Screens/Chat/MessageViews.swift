@@ -265,7 +265,8 @@ struct XHSLogo: View {
     }
 }
 
-/// B 站图标：优先用 Assets 里的「BiliLogo」，没有就画一个简单的
+/// B 站图标：优先用 Assets 里的「BiliLogo」（放官方图标进去就会用它），没有就画一个近似的：
+/// 粉色渐变圆角方块 + 淡淡的电视轮廓 + 白色 bilibili
 struct BiliLogo: View {
     var size: CGFloat = 44
     var body: some View {
@@ -274,9 +275,22 @@ struct BiliLogo: View {
                 .clipShape(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
         } else {
             RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
-                .fill(Color(hex: 0x00A1D6))
+                .fill(LinearGradient(colors: [Color(hex: 0xFF6E9C), Color(hex: 0xF2386F)], startPoint: .top, endPoint: .bottom))
                 .frame(width: size, height: size)
-                .overlay { Text("B站").font(.app(size * 0.32, .black)).foregroundStyle(.white) }
+                .overlay {
+                    // 电视轮廓（两根天线 + 屏幕）
+                    Canvas { ctx, sz in
+                        let w = sz.width
+                        var tv = Path(roundedRect: CGRect(x: w * 0.16, y: w * 0.3, width: w * 0.68, height: w * 0.5), cornerRadius: w * 0.12)
+                        tv.move(to: CGPoint(x: w * 0.33, y: w * 0.14)); tv.addLine(to: CGPoint(x: w * 0.42, y: w * 0.28))
+                        tv.move(to: CGPoint(x: w * 0.67, y: w * 0.14)); tv.addLine(to: CGPoint(x: w * 0.58, y: w * 0.28))
+                        ctx.stroke(tv, with: .color(.white.opacity(0.22)), style: StrokeStyle(lineWidth: w * 0.07, lineCap: .round))
+                    }
+                }
+                .overlay {
+                    Text("bilibili").font(.system(size: size * 0.24, weight: .black, design: .rounded))
+                        .foregroundStyle(.white).tracking(-0.3).offset(y: size * 0.04)
+                }
                 .accessibilityLabel("B 站")
         }
     }
