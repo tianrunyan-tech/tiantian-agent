@@ -56,7 +56,7 @@ enum ContextBuilder {
             let pending = store.leads(of: t.id, .pending).count
             let applied = store.leads(of: t.id, .applied).count
             let rejected = store.leads(of: t.id, .rejected)
-            var line = "- [找工作] tracking_id=\(t.id)「\(t.title)」岗位：\(t.role)；条件：\(AgentActions.conditions(t))；每天 \(t.checkTimes.joined(separator: "、")) 检查；待投递 \(pending) 个，已投递 \(applied) 个，不合适 \(rejected.count) 个"
+            var line = "- [找工作] tracking_id=\(t.id)「\(t.title)」条件：\(AgentActions.conditions(t))；每天 \(t.checkTimes.joined(separator: "、")) 检查；待投递 \(pending) 个，已投递 \(applied) 个，不合适 \(rejected.count) 个"
             let reasons = rejected.compactMap(\.rejectReason)
             if !reasons.isEmpty { line += "；不合适的原因：" + reasons.joined(separator: "；") }
             // 最近标为不合适、还没说原因的岗位（等天天说原因时用 record_job_feedback）

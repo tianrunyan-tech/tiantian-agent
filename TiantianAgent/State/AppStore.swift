@@ -35,6 +35,13 @@ final class AppStore: ObservableObject {
     @Published var path: [Route] = []
     @Published var toast: String?
     @Published var approval: Approval?
+    /// 输入框上方引用的计划（J6：从跟进详情点「修改计划」回到对话，输入框上方引用这条跟进）
+    @Published var quote: PlanQuote?
+
+    struct PlanQuote: Equatable {
+        let trackingId: String
+        let title: String
+    }
 
     /// 敏感操作的确认弹窗（仿 Muse：审批发生在 App 里，不在模型手里）
     struct Approval: Identifiable {
@@ -110,6 +117,12 @@ final class AppStore: ObservableObject {
 
     /// 最近一条消息（含暂存的卡片）
     var lastMessage: ChatMessage? { heldCards.last ?? state.messages.last }
+
+    /// 一定排在本轮卡片后面的消息（比如卡片下面那句「还有什么需要调整的…」）
+    func pushAfterCards(_ k: MessageKind) {
+        let m = ChatMessage(kind: k)
+        if holdCards { heldCards.append(m) } else { withAnimation(.easeOut(duration: 0.2)) { state.messages.append(m) } }
+    }
 
     func flushHeldCards() {
         holdCards = false

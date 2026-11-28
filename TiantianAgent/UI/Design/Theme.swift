@@ -139,6 +139,7 @@ struct ColorDumbbell: View {
 
 /// 彩色公文包（求职跟进卡），路径来自设计稿 briefcase-color.svg
 struct ColorBriefcase: View {
+    var size: CGFloat = 42
     var body: some View {
         Canvas { ctx, size in
             let s = size.width / 40
@@ -172,7 +173,7 @@ struct ColorBriefcase: View {
             ctx.fill(sc(Path(roundedRect: CGRect(x: 17.6, y: 19.6, width: 4.8, height: 5), cornerRadius: 1.4)), with: .color(Color(hex: 0xF2E3CC)))
             ctx.fill(sc(Path(roundedRect: CGRect(x: 8, y: 14.2, width: 10, height: 1.4), cornerRadius: 0.7)), with: .color(.white.opacity(0.35)))
         }
-        .frame(width: 42, height: 42)
+        .frame(width: size, height: size)
     }
 }
 

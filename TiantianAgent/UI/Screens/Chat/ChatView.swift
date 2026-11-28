@@ -142,9 +142,25 @@ struct Composer: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        VStack(spacing: 0) {
+            if let q = store.quote { quoteChip(q) }
+            inputRow
+        }
+        .padding(.top, store.quote == nil ? 0 : 6)
+        .background(T.surface, in: RoundedRectangle(cornerRadius: store.quote == nil ? 26 : 24, style: .continuous))
+        .padding(.horizontal, T.margin)
+        .padding(.vertical, 8)
+        .background(T.bg)
+        .animation(.easeOut(duration: 0.2), value: store.quote)
+        // 从跟进详情点「修改计划」回来：直接弹出键盘，等天天说想怎么改
+        .onChange(of: store.quote) { _, q in if q != nil { focused = true } }
+        .onAppear { if store.quote != nil { focused = true } }
+    }
+
+    private var inputRow: some View {
         HStack(spacing: 0) {
             iconButton("voice", label: "按住说话") { store.showToast("语音输入下一版接入") }
-            TextField("发消息或按住说话…", text: $text, axis: .vertical)
+            TextField(store.quote == nil ? "发消息或按住说话…" : "比如：再加上杭州", text: $text, axis: .vertical)
                 .font(.app(15))
                 .foregroundStyle(T.ink)
                 .lineLimit(1...4)
@@ -167,10 +183,28 @@ struct Composer: View {
         }
         .padding(.horizontal, 4)
         .frame(minHeight: 52)
-        .background(T.surface, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
-        .padding(.horizontal, T.margin)
-        .padding(.vertical, 8)
-        .background(T.bg)
+    }
+
+    /// J6：输入框上方的引用条「修改计划 · 跟进 XX 机会」，右侧 ✕ 取消引用
+    private func quoteChip(_ q: AppStore.PlanQuote) -> some View {
+        HStack(spacing: 10) {
+            ColorBriefcase(size: 36).padding(.leading, -2)
+            VStack(alignment: .leading, spacing: 1) {
+                Text("修改计划").font(.app(12)).foregroundStyle(T.muted)
+                Text(q.title).font(.app(15, .semibold)).foregroundStyle(T.ink).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Button { store.quote = nil } label: {
+                Image(systemName: "xmark").font(.system(size: 14, weight: .semibold)).foregroundStyle(T.muted)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("取消引用")
+        }
+        .padding(.leading, 10).padding(.trailing, 2).padding(.vertical, 8)
+        .background(T.bg, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .padding(.horizontal, 6)
+        .transition(.opacity)
     }
 
     private func send() {

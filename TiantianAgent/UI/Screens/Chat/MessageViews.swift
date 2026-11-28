@@ -47,7 +47,7 @@ private func makeBlocks(_ messages: [ChatMessage]) -> [Block] {
     }
     for m in messages {
         switch m.kind {
-        case .status, .time:
+        case .status, .time, .error:
             out.append(.center(m))
         case .text(.user, _):
             append(.user, Element(id: m.id, msg: m))
@@ -122,10 +122,6 @@ private struct ElementView: View {
             ProgressBubble(text: text, trackingId: tid, corners: corners)
         case .reminder(let r):
             if el.carousel { ReminderVideos(id: el.msg.id, reminder: r) } else { ReminderBubble(id: el.msg.id, reminder: r, corners: corners) }
-        case .error(let text):
-            Text(text).font(.app(13)).foregroundStyle(T.muted)
-                .padding(.horizontal, 14).padding(.vertical, 9)
-                .overlay(corners.shape.strokeBorder(T.dashed, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3])))
         default:
             EmptyView()
         }
@@ -207,6 +203,12 @@ private struct CenterLine: View {
         case .status(let t):
             HStack(spacing: 6) {
                 Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(T.primary)
+                Text(t).font(.app(12)).foregroundStyle(T.muted)
+            }
+        // 系统问题（连不上模型等）：和「已连接小红书收藏夹」一样是一行小提示，不用虚线框（虚线框只给选项）
+        case .error(let t):
+            HStack(spacing: 6) {
+                Image(systemName: "exclamationmark.circle").font(.system(size: 11, weight: .semibold)).foregroundStyle(T.muted)
                 Text(t).font(.app(12)).foregroundStyle(T.muted)
             }
         default: EmptyView()

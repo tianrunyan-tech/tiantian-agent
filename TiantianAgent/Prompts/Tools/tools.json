@@ -342,7 +342,7 @@
     "type": "function",
     "function": {
       "name": "create_job_tracking",
-      "description": "创建一条求职跟进：App 会每天在 check_times 检查小红书上新发的招聘帖，有符合的推送到对话里。App 会自动说定稿的确认语并显示跟进卡，你自己不要说话。调用后本轮结束。天天说了「先找最近一周的」这类话时，传 backfill_days，App 会把最近几天符合的岗位直接整理进「待投递」，不在对话里逐个列出。",
+      "description": "创建一条求职跟进：App 会每天在 check_times 检查小红书上新发的招聘帖，有符合的推送到对话里。App 会自动复述天天的条件、说定稿的确认语、显示跟进卡，并问一句还有没有要调整的，你自己不要说话。调用后本轮结束。天天说了「先找最近一周的」这类话时，传 backfill_days，App 会把最近几天符合的岗位直接整理进「待投递」，不在对话里逐个列出。",
       "parameters": {
         "type": "object",
         "properties": {
@@ -352,7 +352,7 @@
           },
           "role": {
             "type": "string",
-            "description": "想找的岗位，例如「AI 产品经理」「数据分析」"
+            "description": "想找的岗位，不带实习 / 校招字样，例如「AI 产品经理」「算法」「数据分析」"
           },
           "job_types": {
             "type": "array",
@@ -385,6 +385,10 @@
           "backfill_days": {
             "type": "integer",
             "description": "首次批量查找最近几天发布的岗位；天天没提就传 0"
+          },
+          "company_pref": {
+            "type": "string",
+            "description": "公司偏好，按天天的原意写成一个短语，例如「优先大厂」「只看字节、腾讯」「不看外包」；没提就不传"
           }
         },
         "required": [
@@ -466,6 +470,10 @@
               "type": "string"
             },
             "description": "每天检查的时间，HH:MM，默认 [\"09:00\",\"21:00\"]"
+          },
+          "company_pref": {
+            "type": "string",
+            "description": "公司偏好，按天天的原意写成一个短语，例如「优先大厂」「只看字节、腾讯」「不看外包」；没提就不传；想清掉就传空字符串"
           }
         },
         "required": [

@@ -11,6 +11,7 @@ import SwiftUI
 struct VideoPickerView: View {
     @EnvironmentObject var store: AppStore
     @EnvironmentObject var agent: AgentController
+    @Environment(\.openURL) private var openURL
     let ids: [String]
     let title: String
     let goalId: String?
@@ -62,35 +63,46 @@ struct VideoPickerView: View {
         .onAppear { if let goalId, picked.isEmpty { picked = store.goal(goalId)?.videoIds ?? [] } }
     }
 
+    /// 一行视频：点封面 = 想看这个视频（播放）；点封面以外的地方（标题、要点、圆圈）= 选中 / 取消
     private func row(_ v: Video) -> some View {
         let on = picked.contains(v.id)
-        return Button {
-            withAnimation(.easeOut(duration: 0.15)) {
-                if on { picked.removeAll { $0 == v.id } } else { picked.append(v.id) }
-            }
-        } label: {
-            HStack(alignment: .top, spacing: 14) {
+        return HStack(alignment: .top, spacing: 14) {
+            // 播放：现在跳到小红书原视频，之后可以改成在这里直接展开播放
+            Button { if let u = URL(string: v.url) { openURL(u) } } label: {
                 Cover(video: v, badge: fmtDuration(v.minutes), hint: "封面", playSize: 20).frame(width: 92, height: 122)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(v.title).appText(15, .semibold, lineHeight: 1.45).foregroundStyle(T.ink).multilineTextAlignment(.leading)
-                    VStack(alignment: .leading, spacing: 5) {
-                        ForEach(v.reasons, id: \.self) { r in
-                            HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                Circle().fill(T.dashed).frame(width: 4, height: 4).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 4 }
-                                Text(r).font(.app(12)).foregroundStyle(T.ink2)
+            }
+            .buttonStyle(PressableStyle())
+            .accessibilityLabel("播放「\(v.title)」")
+
+            Button {
+                withAnimation(.easeOut(duration: 0.15)) {
+                    if on { picked.removeAll { $0 == v.id } } else { picked.append(v.id) }
+                }
+            } label: {
+                HStack(alignment: .top, spacing: 14) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(v.title).appText(15, .semibold, lineHeight: 1.45).foregroundStyle(T.ink).multilineTextAlignment(.leading)
+                        VStack(alignment: .leading, spacing: 5) {
+                            ForEach(v.reasons, id: \.self) { r in
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    Circle().fill(T.dashed).frame(width: 4, height: 4).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 4 }
+                                    Text(r).font(.app(12)).foregroundStyle(T.ink2)
+                                }
                             }
                         }
                     }
+                    .padding(.top, 2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    CheckCircle(on: on).padding(.top, 3)
                 }
-                .padding(.top, 2)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                CheckCircle(on: on).padding(.top, 3)
+                // 封面右侧到行底的整块都能点选，不只是文字
+                .frame(maxHeight: .infinity, alignment: .top)
+                .contentShape(Rectangle())
             }
-            .padding(.vertical, 14)
-            .contentShape(Rectangle())
-            .overlay(alignment: .bottom) { Rectangle().fill(T.line).frame(height: 1) }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(on ? .isSelected : [])
         }
-        .buttonStyle(.plain)
-        .accessibilityAddTraits(on ? .isSelected : [])
+        .padding(.vertical, 14)
+        .overlay(alignment: .bottom) { Rectangle().fill(T.line).frame(height: 1) }
     }
 }

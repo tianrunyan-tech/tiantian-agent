@@ -100,7 +100,7 @@ enum JobPushWriter {
     static func points(for p: JobPost, tracking t: JobTracking, store: AppStore) async -> [String] {
         let reasons = store.state.leads.values.compactMap { $0.rejectReason }
         let input = """
-        天天的条件：\(t.role) · \(AgentActions.conditions(t))
+        天天的条件：\(AgentActions.conditions(t))
         天天说过的「不合适」原因：\(reasons.isEmpty ? "暂无" : reasons.joined(separator: "；"))
         关于天天的记忆：\(store.state.memory.map(\.fact).joined(separator: "；").isEmpty ? "暂无" : store.state.memory.map(\.fact).joined(separator: "；"))
 

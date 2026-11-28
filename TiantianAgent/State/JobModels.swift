@@ -19,6 +19,7 @@ struct JobTracking: Codable, Identifiable, Equatable {
     var jobTypes: [String]          // 实习 / 校招 / 社招，空 = 不限
     var cities: [String]            // 空 = 不限
     var directions: [String]        // AIGC / Agent / 大模型平台……，空 = 不限
+    var companyPref: String? = nil  // 公司偏好，天天的原意：「优先大厂」「只看字节、腾讯」「不看外包」；空 = 不限
     var checkTimes: [String]        // ["09:00", "21:00"]
     var createdAt: Date
     var lastCheckAt: Date

@@ -28,7 +28,13 @@ final class AgentController: ObservableObject {
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, !store.agentBusy else { return }
         store.push(.text(role: .user, text: t))
-        Task { await brain.onUserText(t) }
+        // 输入框上方引用了计划：对话里只显示天天的原话，交给 Agent 时带上引用的是哪条跟进
+        if let q = store.quote {
+            store.quote = nil
+            Task { await brain.onUserText("【引用】天天引用了跟进「\(q.title)」(tracking_id=\(q.trackingId)) 来修改计划，TA 说：\(t)") }
+        } else {
+            Task { await brain.onUserText(t) }
+        }
     }
 
     func pickOption(_ id: String, _ index: Int) {
@@ -94,11 +100,12 @@ final class AgentController: ObservableObject {
         Task { await brain.onModifyRequested(goalId: goalId) }
     }
 
-    /// 跟进详情页的「修改计划」：回对话，由 Agent 改条件或检查时间
+    /// 跟进详情页的「修改计划」（J6）：回到对话，输入框上方引用这条跟进，等天天自己说想怎么改。
+    /// 不自动发消息；天天发出的下一条消息会带上这条引用交给 Agent。
     func requestModify(tracking id: String) {
+        guard let t = store.tracking(id) else { return }
+        store.quote = .init(trackingId: id, title: t.title)
         store.path = []
         store.tab = .chat
-        let title = store.tracking(id)?.title ?? ""
-        Task { await brain.onModifyRequested(event: "用户在「\(title)」(tracking_id=\(id)) 的跟进详情页点了「修改计划」。只用一句话问 TA 想改什么（用 ask_options 给「改筛选条件」「改检查时间」），不要主动提建议。") }
     }
 }

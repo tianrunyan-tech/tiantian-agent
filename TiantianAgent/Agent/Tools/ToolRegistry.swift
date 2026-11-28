@@ -151,18 +151,22 @@ extension AgentActions {
         case "create_job_tracking":
             let t = try createTracking(title: input["title"]?.string, role: input["role"]?.string ?? "",
                                        jobTypes: input["job_types"]?.stringArray ?? [], cities: input["cities"]?.stringArray ?? [],
-                                       directions: input["directions"]?.stringArray ?? [], checkTimes: input["check_times"]?.stringArray ?? [])
+                                       directions: input["directions"]?.stringArray ?? [], companyPref: input["company_pref"]?.string,
+                                       checkTimes: input["check_times"]?.stringArray ?? [])
             let days = input["backfill_days"]?.int ?? 0
             let when = TimeUtil.spokenList(t.checkTimes)
+            // 先复述天天的条件，让 TA 确认我们理解对了
+            let summary = "好～我按这些条件帮你找：\(Self.conditions(t))。"
             if days > 0 {
                 let n = backfillJobs(t.id, days: days)
-                say(n > 0
-                    ? "最近\(Self.daysText(days))发布的里，找到 \(n) 个符合的，已经按发布时间整理进跟进里，点开就能看。之后每天\(when)继续帮你看，有新的再单独告诉你～"
-                    : "最近\(Self.daysText(days))发布的里，暂时还没有符合的。之后每天\(when)继续帮你看，有新的第一时间告诉你～")
+                say(summary + "\n" + (n > 0
+                    ? "最近\(Self.daysText(days))发布的里，找到 \(n) 个符合的，已经按发布时间整理进跟进里，点开就能看。之后每天\(when)继续帮你看，有新的再单独告诉你。"
+                    : "最近\(Self.daysText(days))发布的里，暂时还没有符合的。之后每天\(when)继续帮你看，有新的第一时间告诉你。"))
             } else {
-                say("好～从今天起我每天\(when)各看一次小红书上新发的招聘帖，有符合的会第一时间发给你，附上原帖和岗位要点。")
+                say(summary + "\n从今天起每天\(when)各看一次小红书上新发的招聘帖，有符合的会第一时间发给你，附上原帖和岗位要点。")
             }
             showTrackingCard(t.id)
+            sayAfterCards("还有什么需要调整的，比如检查时间、城市，随时跟我说～")
             return ["ok": true, "tracking_id": t.id, "note": "确认语和跟进卡已显示。本轮到此结束：不要再输出任何文字。"]
 
         case "search_recent_jobs":
@@ -179,7 +183,8 @@ extension AgentActions {
             guard let id = input["tracking_id"]?.string else { throw ToolError(message: "缺少 tracking_id") }
             let t = try updateTracking(id, title: input["title"]?.string, role: input["role"]?.string,
                                        jobTypes: input["job_types"]?.stringArray, cities: input["cities"]?.stringArray,
-                                       directions: input["directions"]?.stringArray, checkTimes: input["check_times"]?.stringArray)
+                                       directions: input["directions"]?.stringArray, companyPref: input["company_pref"]?.string,
+                                       checkTimes: input["check_times"]?.stringArray)
             return ["ok": true, "tracking_id": t.id, "conditions": Self.conditions(t), "check_times": t.checkTimes,
                     "check_times_spoken": TimeUtil.spokenList(t.checkTimes)]
 
