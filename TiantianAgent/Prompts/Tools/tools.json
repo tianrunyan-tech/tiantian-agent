@@ -76,7 +76,7 @@
             "items": {
               "type": "string"
             },
-            "description": "按推荐顺序排列的视频 id"
+            "description": "按推荐顺序排列的视频 id，最多 5 个"
           },
           "title": {
             "type": "string",
@@ -118,6 +118,10 @@
               ],
               "additionalProperties": false
             }
+          },
+          "requested_count": {
+            "type": "integer",
+            "description": "可选。天天明确说了要几个视频（比如「挑一个」「找两个」）时填这个数"
           }
         },
         "required": [

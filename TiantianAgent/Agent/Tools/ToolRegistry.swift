@@ -68,7 +68,7 @@ extension AgentActions {
             lastBiliSearch = Date()   // 搜失败也算搜过：不再要求先搜，避免一直重试
             let vids: [Video]
             do { vids = try await Bilibili.search(q) } catch {
-                throw ToolError(message: "B 站搜索这次没成功（\(error.localizedDescription)），不要再重试，就用收藏里合适的视频继续")
+                throw ToolError(message: "B 站搜索这次没成功（\(error.localizedDescription)），不要再重试。收藏里有符合天天条件的就只给那几个；一个都没有就用一句话告诉天天收藏里没有、B 站搜索这会儿也没连上，请 TA 晚点再跟你说一声（App 不会自己再搜，不要承诺），不要给「去 B 站搜」的选项")
             }
             Library.remember(vids)
             store.state.foundVideos = Library.found
@@ -85,8 +85,10 @@ extension AgentActions {
             let ids = (input["video_ids"]?.stringArray ?? []).filter { Library.video($0) != nil }
             guard !ids.isEmpty else { throw ToolError(message: "video_ids 为空或无效") }
             let goalId = input["goal_id"]?.string
-            // 新挑视频时，收藏里合适的不到 3 个：先去 B 站搜过，搜了还不够才只给这几个
-            if goalId == nil, ids.count < 3, !ids.contains(where: { Library.video($0)?.fromSearch == true }),
+            guard ids.count <= 5 else { throw ToolError(message: "一次最多给 5 个视频，挑最合适的 5 个以内") }
+            // 新挑视频时，收藏里合适的不到 3 个（天天要的个数更少时，不够 TA 要的个数）：先去 B 站搜过，搜了还不够才只给这几个
+            let wanted = min(3, input["requested_count"]?.int ?? 3)
+            if goalId == nil, ids.count < wanted, !ids.contains(where: { Library.video($0)?.fromSearch == true }),
                lastBiliSearch.map({ Date().timeIntervalSince($0) > 600 }) ?? true {
                 throw ToolError(message: "收藏里合适的不到 3 个：先用 search_bilibili 在 B 站搜一下（搜索词带上需求和限制），和收藏里合适的一起凑够 3–5 个；搜了也没有合适的，再只放这几个。")
             }

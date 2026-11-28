@@ -6,3 +6,4 @@ xcuserdata/
 TiantianAgent/App/Secrets.swift
 Tests/case_results_*.json
 Server/.cache/
+Tests/fitness_base_state.json
