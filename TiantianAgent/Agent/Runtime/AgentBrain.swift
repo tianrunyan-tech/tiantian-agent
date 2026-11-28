@@ -74,7 +74,7 @@ final class AgentBrain {
             store.typing = true
             let resp: JSONValue
             do {
-                resp = try await client.chat(messages: [system] + store.state.apiHistory, tools: ToolDefs.json)
+                resp = try await client.chat(messages: [system] + store.state.apiHistory, tools: ToolDefs.json, effort: "medium")
             } catch {
                 store.typing = false
                 store.push(.error("连不上模型：\(error.localizedDescription)"))

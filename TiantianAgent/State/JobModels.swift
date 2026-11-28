@@ -16,10 +16,12 @@ struct JobTracking: Codable, Identifiable, Equatable {
     var id: String
     var title: String               // 「跟进 AI 产品经理机会」
     var role: String                // 「AI 产品经理」
-    var jobTypes: [String]          // 实习 / 校招 / 社招，空 = 不限
+    var jobTypes: [String]          // 实习 / 校招 / 社招 / 全职 / 兼职……天天怎么说就怎么记，空 = 不限
     var cities: [String]            // 空 = 不限
     var directions: [String]        // AIGC / Agent / 大模型平台……，空 = 不限
     var companyPref: String? = nil  // 公司偏好，天天的原意：「优先大厂」「只看字节、腾讯」「不看外包」；空 = 不限
+    /// 其他要求，用天天的原话记：「每周到岗 4 天」「下个月到岗」「两年 React 经验」「全远程」「每周 10–15 小时」「纯投放不考虑」
+    var extras: [String]? = nil
     /// 建跟进时「先找最近几天的」：找岗位要几分钟，到 backfillDueAt 由 JobMonitor 找完再发消息
     var backfillDays: Int? = nil
     var backfillDueAt: Date? = nil

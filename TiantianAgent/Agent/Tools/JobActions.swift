@@ -17,16 +17,17 @@ extension AgentActions {
 
     @discardableResult
     func createTracking(title: String?, role: String, jobTypes: [String], cities: [String],
-                        directions: [String], companyPref: String?, checkTimes: [String]) throws -> JobTracking {
+                        directions: [String], companyPref: String?, extras: [String], checkTimes: [String]) throws -> JobTracking {
         let times = checkTimes.isEmpty ? ["09:00", "14:00", "19:00"] : checkTimes
         guard times.allSatisfy({ $0.range(of: #"^([01]\d|2[0-3]):[0-5]\d$"#, options: .regularExpression) != nil }) else {
             throw ToolError(message: "check_times 需要是 HH:MM")
         }
         let now = Date()
         let t = JobTracking(id: "t" + String(UUID().uuidString.prefix(6)).lowercased(),
-                            title: title?.isEmpty == false ? title! : Self.defaultTitle(role, jobTypes: jobTypes),
+                            title: Self.tidy(title?.isEmpty == false ? title! : Self.defaultTitle(role, jobTypes: jobTypes)),
                             role: role, jobTypes: jobTypes, cities: cities, directions: directions,
                             companyPref: companyPref?.isEmpty == false ? companyPref : nil,
+                            extras: extras.isEmpty ? nil : extras,
                             checkTimes: times.sorted(), createdAt: now, lastCheckAt: now)
         store.state.trackings.append(t)
         store.log("建了求职跟进「\(t.title)」：\(Self.conditions(t))，每天 \(t.checkTimes.joined(separator: "、")) 检查")
@@ -35,15 +36,16 @@ extension AgentActions {
 
     func updateTracking(_ id: String, title: String? = nil, role: String? = nil, jobTypes: [String]? = nil,
                         cities: [String]? = nil, directions: [String]? = nil, companyPref: String? = nil,
-                        checkTimes: [String]? = nil) throws -> JobTracking {
+                        extras: [String]? = nil, checkTimes: [String]? = nil) throws -> JobTracking {
         guard let i = store.state.trackings.firstIndex(where: { $0.id == id }) else { throw ToolError(message: "找不到跟进 \(id)") }
         var t = store.state.trackings[i]
-        if let title, !title.isEmpty { t.title = title }
+        if let title, !title.isEmpty { t.title = Self.tidy(title) }
         if let role { t.role = role }
         if let jobTypes { t.jobTypes = jobTypes }
         if let cities { t.cities = cities }
         if let directions { t.directions = directions }
         if let companyPref { t.companyPref = companyPref.isEmpty ? nil : companyPref }
+        if let extras { t.extras = extras.isEmpty ? nil : extras }
         if let checkTimes, !checkTimes.isEmpty { t.checkTimes = checkTimes.sorted() }
         store.state.trackings[i] = t
         store.log("改了求职跟进「\(t.title)」：\(Self.conditions(t))，每天 \(t.checkTimes.joined(separator: "、")) 检查")
@@ -104,6 +106,13 @@ extension AgentActions {
         return "跟进" + (first.isASCII ? " " : "") + r + "机会"
     }
 
+    /// 中文和中文之间不留空格，中文和英文、数字之间留一个：「跟进 内容运营 机会」→「跟进内容运营机会」
+    static func tidy(_ s: String) -> String {
+        let cjk = "\\p{Han}"
+        return s.trimmingCharacters(in: .whitespaces)
+            .replacingOccurrences(of: "(?<=\(cjk))\\s+(?=\(cjk))", with: "", options: .regularExpression)
+    }
+
     /// 天天的筛选条件，用在确认语、跟进详情的描述和 <context> 里：
     /// 「算法 · 实习 · 城市不限 · AI 方向 · 优先大厂」
     /// 天天说了「不限」的也写出来，让 TA 一眼确认我们理解对了。
@@ -114,7 +123,8 @@ extension AgentActions {
         parts.append(t.cities.isEmpty ? "城市不限" : t.cities.joined(separator: "、"))
         parts.append(t.directions.isEmpty ? "方向不限" : t.directions.joined(separator: "、") + " 方向")
         if let c = t.companyPref, !c.isEmpty { parts.append(c) }
-        return parts.joined(separator: " · ")
+        parts += t.extras ?? []
+        return tidy(parts.joined(separator: " · "))
     }
 
     /// 跟进卡副标题：有待投递时「待投递 8 个 · 每天 2 次」，否则「每天 2 次 · 北京、上海」

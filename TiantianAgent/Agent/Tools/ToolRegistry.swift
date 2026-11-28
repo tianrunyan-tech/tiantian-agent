@@ -24,7 +24,7 @@ enum ToolDefs {
     /// 终结类工具：放出一张需要天天操作的卡片，卡片前的话由工具按定稿文案自己说。
     /// 执行后本轮立刻结束（AgentBrain 不再请求模型），等天天操作后以【App 事件】继续。
     static let endsTurn: Set<String> = ["show_connect_card", "show_video_results", "ask_questions", "create_goal",
-                                         "create_job_tracking", "search_recent_jobs", "record_job_feedback"]
+                                         "search_recent_jobs", "record_job_feedback"]
 }
 
 extension AgentActions {
@@ -152,27 +152,19 @@ extension AgentActions {
             let t = try createTracking(title: input["title"]?.string, role: input["role"]?.string ?? "",
                                        jobTypes: input["job_types"]?.stringArray ?? [], cities: input["cities"]?.stringArray ?? [],
                                        directions: input["directions"]?.stringArray ?? [], companyPref: input["company_pref"]?.string,
+                                       extras: input["extras"]?.stringArray ?? [],
                                        checkTimes: input["check_times"]?.stringArray ?? [])
             let days = input["backfill_days"]?.int ?? 14
-            // 第一个气泡三段：① 模型写的一句话总结 ② 先找最近几天的 + 每天几点检查 ③ 去哪看进展、随时可调
-            // 模型只写「要找什么」那一句核心（比如「AI 方向的算法实习，城市不限，优先看大厂」），
-            // 开头结尾和加粗由代码加，保证格式统一
-            let core = (input["summary"]?.string ?? "")
-                .trimmingCharacters(in: CharacterSet(charactersIn: " 。.，,"))
-                .replacingOccurrences(of: "**", with: "")
-            let what = core.isEmpty ? Self.conditions(t) : core
-            let summary = "好～我会帮你找" + (what.first?.isASCII == true ? " " : "") + "**\(what)**。"   // 中英文之间留空格
-            let first = days > 0 ? "我先找最近\(Self.daysText(days))发布的岗位，找到就发给你。" : ""
-            let check = "从今天起，我会每天在**\(TimeUtil.clockList(t.checkTimes))** 检查一次，有新岗位符合条件就告诉你。"
-            let wrap = "岗位追踪已经设好了。点下方卡片，或到「目标」页，都能查看进展和岗位。想调整筛选条件或更新时间，随时跟我说～"
-            store.push(.text(role: .agent, text: [summary, first + check, wrap].joined(separator: "\n\n")))
             // 先找最近几天的：真实查找要几分钟，这里只登记，JobMonitor 到点找完再单独发「已经帮你找好了…」+ 跟进卡
             if days > 0, let i = store.state.trackings.firstIndex(where: { $0.id == t.id }) {
                 store.state.trackings[i].backfillDays = days
                 store.state.trackings[i].backfillDueAt = Date().addingTimeInterval(JobMonitorTiming.backfillDelay)
             }
-            showTrackingCard(t.id)
-            return ["ok": true, "tracking_id": t.id, "note": "确认语和跟进卡已显示。本轮到此结束：不要再输出任何文字。"]
+            showTrackingCard(t.id)   // 卡片暂存，放在你接下来说的话下面
+            return ["ok": true, "tracking_id": t.id, "title": t.title, "conditions": Self.conditions(t),
+                    "check_times_spoken": TimeUtil.clockList(t.checkTimes),
+                    "backfill": days > 0 ? "已开始找最近\(Self.daysText(days))发布的岗位，几分钟后找好，App 会单独告诉天天" : "不找以前的",
+                    "note": "跟进卡会放在你的话下面。现在写确认语，参考 jobSearch 手册里的写法。"]
 
         case "search_recent_jobs":
             guard let id = input["tracking_id"]?.string, let t = store.tracking(id) else { throw ToolError(message: "找不到跟进") }
@@ -189,7 +181,7 @@ extension AgentActions {
             let t = try updateTracking(id, title: input["title"]?.string, role: input["role"]?.string,
                                        jobTypes: input["job_types"]?.stringArray, cities: input["cities"]?.stringArray,
                                        directions: input["directions"]?.stringArray, companyPref: input["company_pref"]?.string,
-                                       checkTimes: input["check_times"]?.stringArray)
+                                       extras: input["extras"]?.stringArray, checkTimes: input["check_times"]?.stringArray)
             return ["ok": true, "tracking_id": t.id, "conditions": Self.conditions(t), "check_times": t.checkTimes,
                     "check_times_spoken": TimeUtil.clockList(t.checkTimes)]
 

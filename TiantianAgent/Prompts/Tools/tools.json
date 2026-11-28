@@ -342,13 +342,13 @@
     "type": "function",
     "function": {
       "name": "create_job_tracking",
-      "description": "创建一条求职跟进：先把最近 backfill_days 天符合条件的岗位整理进「待投递」，之后每天在 check_times 检查小红书上新发的招聘帖，有符合的推送到对话里。App 会把你写的 summary 作为第一句，接着说定稿的确认语并显示跟进卡，你自己不要再说话。调用后本轮结束。",
+      "description": "创建一条求职跟进：默认先找最近 backfill_days 天已发布的岗位（几分钟后 App 会单独告诉天天），之后每天在 check_times 检查小红书上新发的招聘帖，有符合的推送到对话里。跟进卡会自动放在你的话下面。调用后用工具返回的 conditions、check_times_spoken、backfill 写确认语。",
       "parameters": {
         "type": "object",
         "properties": {
           "title": {
             "type": "string",
-            "description": "跟进名，例如「跟进 AI 产品经理机会」；不填自动生成"
+            "description": "一般不传，自动生成「跟进 XX 机会」"
           },
           "role": {
             "type": "string",
@@ -359,21 +359,21 @@
             "items": {
               "type": "string"
             },
-            "description": "实习 / 校招 / 社招，可多选；天天没限制就传空数组"
+            "description": "岗位类型，按天天说的记，可多选：实习 / 校招 / 社招 / 全职 / 兼职 等；没限制就传空数组"
           },
           "cities": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "城市，例如 [\"北京\",\"上海\"]；不限就传空数组"
+            "description": "城市，例如 [\"北京\",\"上海\"]；只要远程就传 [\"远程\"]；不限就传空数组"
           },
           "directions": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "方向，例如 [\"AIGC\",\"Agent\"]；不限就传空数组"
+            "description": "方向，例如 [\"AIGC\",\"Agent\"]「剧情策划」「电商」；不限就传空数组。技能、经验不是方向，放 extras"
           },
           "check_times": {
             "type": "array",
@@ -390,17 +390,19 @@
             "type": "string",
             "description": "公司偏好，按天天的原意写成一个短语，例如「优先大厂」「只看字节、腾讯」「不看外包」；没提就不传"
           },
-          "summary": {
-            "type": "string",
-            "description": "一句话说清天天要找什么，App 会放在「好～我会帮你找」后面并加粗。只写核心内容，不带开头、不带句号：先说「什么方向的什么岗位 + 实习 / 校招 / 全职」，再接具体条件（城市、公司偏好等），用自然的话，不要罗列关键词。例如「AI 方向的算法实习，城市不限，优先看大厂」「AIGC、Agent 方向的产品经理校招，北京、上海都可以」"
+          "extras": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "其他要求，用天天的原话、短语：到岗时间、每周天数、实习时长、经验、技术栈、远程、工作时长、不考虑什么。例如 [\"每周到岗 4 天\",\"可实习 3 个月\"]"
           }
         },
         "required": [
           "role",
           "job_types",
           "cities",
-          "directions",
-          "summary"
+          "directions"
         ],
         "additionalProperties": false
       }
@@ -452,21 +454,21 @@
             "items": {
               "type": "string"
             },
-            "description": "实习 / 校招 / 社招"
+            "description": "岗位类型，按天天说的记，可多选：实习 / 校招 / 社招 / 全职 / 兼职 等；没限制就传空数组"
           },
           "cities": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "城市"
+            "description": "城市，例如 [\"北京\",\"上海\"]；只要远程就传 [\"远程\"]；不限就传空数组"
           },
           "directions": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "方向"
+            "description": "方向，例如 [\"AIGC\",\"Agent\"]「剧情策划」「电商」；不限就传空数组。技能、经验不是方向，放 extras"
           },
           "check_times": {
             "type": "array",
@@ -478,6 +480,13 @@
           "company_pref": {
             "type": "string",
             "description": "公司偏好，按天天的原意写成一个短语，例如「优先大厂」「只看字节、腾讯」「不看外包」；没提就不传；想清掉就传空字符串"
+          },
+          "extras": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "其他要求，用天天的原话、短语：到岗时间、每周天数、实习时长、经验、技术栈、远程、工作时长、不考虑什么。例如 [\"每周到岗 4 天\",\"可实习 3 个月\"]；传就整体替换"
           }
         },
         "required": [

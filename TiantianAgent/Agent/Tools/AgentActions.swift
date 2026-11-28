@@ -30,10 +30,10 @@ final class AgentActions {
 extension AgentActions {
 
     func say(_ text: String) {
-        // 空行合并成单个换行，去掉行尾空格（气泡更紧凑）
+        // 去掉行尾空格；多个空行合并成一个（保留分段）
         let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
             .replacingOccurrences(of: #"[ \t]+\n"#, with: "\n", options: .regularExpression)
-            .replacingOccurrences(of: #"\n\s*\n+"#, with: "\n", options: .regularExpression)
+            .replacingOccurrences(of: #"\n\s*\n+"#, with: "\n\n", options: .regularExpression)
         guard !t.isEmpty else { return }
         store.push(.text(role: .agent, text: t))
     }

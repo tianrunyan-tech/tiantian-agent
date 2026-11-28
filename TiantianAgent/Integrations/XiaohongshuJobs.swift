@@ -19,7 +19,8 @@ enum JobLibrary {
     /// 岗位是否符合跟进条件
     static func matches(_ p: JobPost, _ t: JobTracking) -> Bool {
         let any: Set<String> = ["不限", "都可以", "远程", "全国"]
-        let typeOK = t.jobTypes.isEmpty || t.jobTypes.contains(p.type)
+        let types = Set(t.jobTypes.flatMap { $0 == "全职" ? ["校招", "社招"] : [$0] })   // 「全职」= 校招 + 社招
+        let typeOK = types.isEmpty || types.contains(p.type)
         let cityOK = t.cities.isEmpty || t.cities.contains { any.contains($0) } || t.cities.contains { p.city.contains($0) || $0.contains(p.city) }
         let dirOK = t.directions.isEmpty || t.directions.contains { d in
             p.directions.contains { $0.localizedCaseInsensitiveContains(d) || d.localizedCaseInsensitiveContains($0) }

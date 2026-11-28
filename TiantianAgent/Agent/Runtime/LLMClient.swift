@@ -37,7 +37,8 @@ struct LLMClient {
         return m.hasPrefix("gpt-5") || m.hasPrefix("o")
     }
 
-    func chat(messages: [JSONValue], tools: JSONValue?) async throws -> JSONValue {
+    /// effort：对话轮用 medium（要判断用户说过什么、该问什么），后台任务（提醒文案、匹配点、记忆整理）用 low（要快）
+    func chat(messages: [JSONValue], tools: JSONValue?, effort: String = "low") async throws -> JSONValue {
         var req = URLRequest(url: URL(string: endpoint)!)
         req.httpMethod = "POST"
         req.timeoutInterval = 120
@@ -49,8 +50,7 @@ struct LLMClient {
             "messages": .array(messages),
             "max_tokens": .number(8000),
         ]
-        // 推理强度调低：聊天要快
-        if isReasoningModel { body["reasoning"] = .object(["effort": .string("low")]) }
+        if isReasoningModel { body["reasoning"] = .object(["effort": .string(effort)]) }
         if let tools { body["tools"] = tools }
         req.httpBody = Data(JSONValue.object(body).compactString.utf8)
 
