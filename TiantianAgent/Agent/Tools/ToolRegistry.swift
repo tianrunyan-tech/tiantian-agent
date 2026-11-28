@@ -154,8 +154,7 @@ extension AgentActions {
                                        directions: input["directions"]?.stringArray ?? [], companyPref: input["company_pref"]?.string,
                                        checkTimes: input["check_times"]?.stringArray ?? [])
             let days = input["backfill_days"]?.int ?? 14
-            if days > 0 { backfillJobs(t.id, days: days) }
-            // 一个气泡三段：① 模型写的一句话总结 ② 先找最近几天的 + 每天几点检查 ③ 去哪看进展、随时可调
+            // 第一个气泡三段：① 模型写的一句话总结 ② 先找最近几天的 + 每天几点检查 ③ 去哪看进展、随时可调
             // 模型只写「要找什么」那一句核心（比如「AI 方向的算法实习，城市不限，优先看大厂」），
             // 开头结尾和加粗由代码加，保证格式统一
             let core = (input["summary"]?.string ?? "")
@@ -167,6 +166,16 @@ extension AgentActions {
             let check = "从今天起，我会每天在**\(TimeUtil.clockList(t.checkTimes))** 检查一次，有新岗位符合条件就告诉你。"
             let wrap = "岗位追踪已经设好了。点下方卡片，或到「目标」页，都能查看进展和岗位。想调整筛选条件或更新时间，随时跟我说～"
             store.push(.text(role: .agent, text: [summary, first + check, wrap].joined(separator: "\n\n")))
+            // 先找最近几天的：找的时候显示「正在输入」，找完再说一句，跟进卡放在这句下面
+            if days > 0 {
+                store.typing = true
+                try? await Task.sleep(nanoseconds: 1_500_000_000)
+                let n = backfillJobs(t.id, days: days)
+                store.typing = false
+                say(n > 0
+                    ? "已经帮你找好了最近\(Self.daysText(days))新发布的岗位，我整理到跟进表里，可以点击查看和投递。"
+                    : "最近\(Self.daysText(days))还没有符合条件的岗位，有新发布的我第一时间告诉你。")
+            }
             showTrackingCard(t.id)
             return ["ok": true, "tracking_id": t.id, "note": "确认语和跟进卡已显示。本轮到此结束：不要再输出任何文字。"]
 
