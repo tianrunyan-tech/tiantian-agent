@@ -118,12 +118,6 @@ final class AppStore: ObservableObject {
     /// 最近一条消息（含暂存的卡片）
     var lastMessage: ChatMessage? { heldCards.last ?? state.messages.last }
 
-    /// 一定排在本轮卡片后面的消息（比如卡片下面那句「还有什么需要调整的…」）
-    func pushAfterCards(_ k: MessageKind) {
-        let m = ChatMessage(kind: k)
-        if holdCards { heldCards.append(m) } else { withAnimation(.easeOut(duration: 0.2)) { state.messages.append(m) } }
-    }
-
     func flushHeldCards() {
         holdCards = false
         guard !heldCards.isEmpty else { return }

@@ -18,7 +18,7 @@ extension AgentActions {
     @discardableResult
     func createTracking(title: String?, role: String, jobTypes: [String], cities: [String],
                         directions: [String], companyPref: String?, checkTimes: [String]) throws -> JobTracking {
-        let times = checkTimes.isEmpty ? ["09:00", "21:00"] : checkTimes
+        let times = checkTimes.isEmpty ? ["09:00", "14:00", "19:00"] : checkTimes
         guard times.allSatisfy({ $0.range(of: #"^([01]\d|2[0-3]):[0-5]\d$"#, options: .regularExpression) != nil }) else {
             throw ToolError(message: "check_times 需要是 HH:MM")
         }

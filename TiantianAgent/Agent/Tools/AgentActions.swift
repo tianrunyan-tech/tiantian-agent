@@ -38,11 +38,6 @@ extension AgentActions {
         store.push(.text(role: .agent, text: t))
     }
 
-    /// 说在本轮卡片下面的一句话
-    func sayAfterCards(_ text: String) {
-        store.pushAfterCards(.text(role: .agent, text: text))
-    }
-
     /// 连接卡 + 卡片前的定稿文案（产品确定的原话，只替换需求词）
     func showConnectCard(need: String) {
         say("好呀～想\(need)的话，我先从你小红书收藏过的视频里帮你挑，都是你自己存过的，会更合你口味。\n需要先连一下你的小红书收藏夹，我只看你的收藏，不会发布或改动任何东西～")

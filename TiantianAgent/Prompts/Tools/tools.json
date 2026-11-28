@@ -342,7 +342,7 @@
     "type": "function",
     "function": {
       "name": "create_job_tracking",
-      "description": "创建一条求职跟进：App 会每天在 check_times 检查小红书上新发的招聘帖，有符合的推送到对话里。App 会自动复述天天的条件、说定稿的确认语、显示跟进卡，并问一句还有没有要调整的，你自己不要说话。调用后本轮结束。天天说了「先找最近一周的」这类话时，传 backfill_days，App 会把最近几天符合的岗位直接整理进「待投递」，不在对话里逐个列出。",
+      "description": "创建一条求职跟进：先把最近 backfill_days 天符合条件的岗位整理进「待投递」，之后每天在 check_times 检查小红书上新发的招聘帖，有符合的推送到对话里。App 会把你写的 summary 作为第一句，接着说定稿的确认语并显示跟进卡，你自己不要再说话。调用后本轮结束。",
       "parameters": {
         "type": "object",
         "properties": {
@@ -380,15 +380,19 @@
             "items": {
               "type": "string"
             },
-            "description": "每天检查的时间，HH:MM，默认 [\"09:00\",\"21:00\"]"
+            "description": "每天检查的时间，HH:MM，默认 [\"09:00\",\"14:00\",\"19:00\"]"
           },
           "backfill_days": {
             "type": "integer",
-            "description": "首次批量查找最近几天发布的岗位；天天没提就传 0"
+            "description": "先找最近几天已经发布的岗位，默认 14（两周）；天天说了别的范围就按 TA 说的，明确说不用就传 0"
           },
           "company_pref": {
             "type": "string",
             "description": "公司偏好，按天天的原意写成一个短语，例如「优先大厂」「只看字节、腾讯」「不看外包」；没提就不传"
+          },
+          "summary": {
+            "type": "string",
+            "description": "确认语的第一句，你来写：一句话总结天天要找什么。先说「什么方向的什么岗位 + 实习 / 校招 / 全职」，再接具体条件（城市、公司偏好等），用自然的话，不要罗列关键词。例如「好～我会帮你找 AI 方向的算法实习，城市不限，优先看大厂。」「好～我会帮你找 AIGC、Agent 方向的产品经理校招岗位，北京、上海都可以。」"
           }
         },
         "required": [
@@ -396,7 +400,7 @@
           "job_types",
           "cities",
           "directions",
-          "backfill_days"
+          "summary"
         ],
         "additionalProperties": false
       }
@@ -469,7 +473,7 @@
             "items": {
               "type": "string"
             },
-            "description": "每天检查的时间，HH:MM，默认 [\"09:00\",\"21:00\"]"
+            "description": "每天检查的时间，HH:MM，默认 [\"09:00\",\"14:00\",\"19:00\"]"
           },
           "company_pref": {
             "type": "string",

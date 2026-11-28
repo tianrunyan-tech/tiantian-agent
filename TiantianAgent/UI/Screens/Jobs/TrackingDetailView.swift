@@ -53,7 +53,7 @@ struct TrackingDetailView: View {
 
                 VStack(alignment: .leading, spacing: 12) {
                     Text(t.title).font(.app(28, .bold)).foregroundStyle(T.ink)
-                    ParagraphText(text: "每天\(TimeUtil.spokenList(t.checkTimes))帮你看小红书上新发的招聘帖。条件：\(AgentActions.conditions(t))。",
+                    ParagraphText(text: "每天\(TimeUtil.clockList(t.checkTimes)) 帮你看小红书上新发的招聘帖。条件：\(AgentActions.conditions(t))。",
                                   size: 15, lineHeight: 1.7, color: UIColor(T.ink2))
                     (Text("待投递") + Text(" \(pending.count) ").font(.app(15, .bold)).foregroundColor(T.ink)
                      + Text("个 · 已投递") + Text(" \(applied.count) ").font(.app(15, .bold)).foregroundColor(T.ink) + Text("个"))

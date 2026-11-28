@@ -59,6 +59,17 @@ enum TimeUtil {
         times.sorted().map { spoken($0) }.joined(separator: "、")
     }
 
+    /// 找工作的检查时间：「上午 9:00、下午 2:00 和晚上 7:00」
+    static func clockList(_ times: [String]) -> String {
+        let items = times.sorted().map { t -> String in
+            let (h, m) = split(t)
+            let p = h < 5 ? "凌晨" : h < 12 ? "上午" : h < 13 ? "中午" : h < 18 ? "下午" : "晚上"
+            return "\(p) \(h > 12 ? h - 12 : h):\(String(format: "%02d", m))"
+        }
+        guard items.count > 1 else { return items.first ?? "" }
+        return items.dropLast().joined(separator: "、") + " 和" + items.last!
+    }
+
     /// 提醒比练习时间提前几分钟
     static let remindLead = 5
 

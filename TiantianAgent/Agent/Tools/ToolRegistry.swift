@@ -153,20 +153,15 @@ extension AgentActions {
                                        jobTypes: input["job_types"]?.stringArray ?? [], cities: input["cities"]?.stringArray ?? [],
                                        directions: input["directions"]?.stringArray ?? [], companyPref: input["company_pref"]?.string,
                                        checkTimes: input["check_times"]?.stringArray ?? [])
-            let days = input["backfill_days"]?.int ?? 0
-            let when = TimeUtil.spokenList(t.checkTimes)
-            // 先复述天天的条件，让 TA 确认我们理解对了
-            let summary = "好～我按这些条件帮你找：\(Self.conditions(t))。"
-            if days > 0 {
-                let n = backfillJobs(t.id, days: days)
-                say(summary + "\n" + (n > 0
-                    ? "最近\(Self.daysText(days))发布的里，找到 \(n) 个符合的，已经按发布时间整理进跟进里，点开就能看。之后每天\(when)继续帮你看，有新的再单独告诉你。"
-                    : "最近\(Self.daysText(days))发布的里，暂时还没有符合的。之后每天\(when)继续帮你看，有新的第一时间告诉你。"))
-            } else {
-                say(summary + "\n从今天起每天\(when)各看一次小红书上新发的招聘帖，有符合的会第一时间发给你，附上原帖和岗位要点。")
-            }
+            let days = input["backfill_days"]?.int ?? 14
+            if days > 0 { backfillJobs(t.id, days: days) }
+            // 一个气泡三段：① 模型写的一句话总结 ② 先找最近几天的 + 每天几点检查 ③ 去哪看进展、随时可调
+            let summary = (input["summary"]?.string).flatMap { $0.isEmpty ? nil : $0 } ?? "好～我会按这些条件帮你找：\(Self.conditions(t))。"
+            let first = days > 0 ? "我先找最近\(Self.daysText(days))发布的岗位，找到就发给你。" : ""
+            let check = "从今天起，我会每天在\(TimeUtil.clockList(t.checkTimes)) 检查一次，有新岗位符合条件就告诉你。"
+            let wrap = "岗位追踪已经设好了。点下方卡片，或到「目标」页，都能查看进展和岗位。想调整筛选条件或更新时间，随时跟我说～"
+            store.push(.text(role: .agent, text: [summary, first + check, wrap].joined(separator: "\n\n")))
             showTrackingCard(t.id)
-            sayAfterCards("还有什么需要调整的，比如检查时间、城市，随时跟我说～")
             return ["ok": true, "tracking_id": t.id, "note": "确认语和跟进卡已显示。本轮到此结束：不要再输出任何文字。"]
 
         case "search_recent_jobs":
@@ -175,7 +170,7 @@ extension AgentActions {
             let n = backfillJobs(id, days: days)
             say(n > 0
                 ? "最近\(Self.daysText(days))发布的里，又找到 \(n) 个符合的，已经按发布时间整理进跟进里，点开就能看～"
-                : "最近\(Self.daysText(days))发布的里，暂时没有新的符合的。之后每天\(TimeUtil.spokenList(t.checkTimes))继续帮你看～")
+                : "最近\(Self.daysText(days))发布的里，暂时没有新的符合的。之后每天\(TimeUtil.clockList(t.checkTimes)) 继续帮你看～")
             showTrackingCard(id)
             return ["ok": true, "added": n, "note": "确认语和跟进卡已显示。本轮到此结束：不要再输出任何文字。"]
 
@@ -186,7 +181,7 @@ extension AgentActions {
                                        directions: input["directions"]?.stringArray, companyPref: input["company_pref"]?.string,
                                        checkTimes: input["check_times"]?.stringArray)
             return ["ok": true, "tracking_id": t.id, "conditions": Self.conditions(t), "check_times": t.checkTimes,
-                    "check_times_spoken": TimeUtil.spokenList(t.checkTimes)]
+                    "check_times_spoken": TimeUtil.clockList(t.checkTimes)]
 
         case "delete_job_tracking":
             guard let id = input["tracking_id"]?.string, let t = store.tracking(id) else { throw ToolError(message: "找不到跟进") }
