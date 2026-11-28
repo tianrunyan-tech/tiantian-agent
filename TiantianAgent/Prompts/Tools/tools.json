@@ -529,7 +529,7 @@
     "type": "function",
     "function": {
       "name": "record_job_feedback",
-      "description": "天天说了某个岗位为什么不合适时调用，把原因记下来（也会写进记忆），之后挑岗位时少推这类。工具会自己回「记上啦～以后少推这类。」并结束本轮，不用再说别的。",
+      "description": "天天说了某个岗位为什么不合适时调用，把原因记下来（也会写进记忆），之后挑岗位时少推这类。工具会自己回「好嘞！记上啦～」并结束本轮，不用再说别的。",
       "parameters": {
         "type": "object",
         "properties": {

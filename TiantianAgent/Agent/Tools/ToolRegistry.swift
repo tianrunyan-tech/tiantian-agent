@@ -212,7 +212,7 @@ extension AgentActions {
         case "record_job_feedback":
             guard let id = input["post_id"]?.string, let reason = input["reason"]?.string, !reason.isEmpty else { throw ToolError(message: "缺少 post_id 或 reason") }
             try recordJobFeedback(id, reason: reason)
-            say("记上啦～以后少推这类。")
+            say("好嘞！记上啦～")
             return ["ok": true]
 
         case "memory_write":
