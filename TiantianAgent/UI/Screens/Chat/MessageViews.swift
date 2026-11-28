@@ -377,7 +377,7 @@ private struct ResultsCard: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title).font(.app(16, .semibold)).foregroundStyle(T.ink)
-                        Text("\(vids.count) 个视频 · \(mins.min() ?? 0)–\(mins.max() ?? 0) 分钟").font(.app(12)).foregroundStyle(T.muted)
+                        Text("\(vids.count) 个视频 · " + (mins.min() == mins.max() ? "\(mins.first ?? 0) 分钟" : "\(mins.min() ?? 0)–\(mins.max() ?? 0) 分钟")).font(.app(12)).foregroundStyle(T.muted)
                     }
                     Spacer()
                     Icon("chevron-right", size: 16)

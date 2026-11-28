@@ -73,26 +73,25 @@ final class AgentController: ObservableObject {
     func connect(_ id: String) {
         Task {
             do {
-                let qr = try await Bilibili.qrGenerate()
-                connectQR = qr.url
-                store.update(id) { $0 = .connect(.qr) }
-                // 二维码 3 分钟过期；每 1.5 秒问一次扫没扫
-                let deadline = Date().addingTimeInterval(180)
+                // 二维码 3 分钟过期，过期了自动换一张新的（最多换 3 次，约 10 分钟）；每 1.5 秒问一次扫没扫
                 var confirmed = false
-                while Date() < deadline {
-                    try await Task.sleep(nanoseconds: 1_500_000_000)
-                    switch try await Bilibili.qrPoll(qr.key) {
-                    case .waiting: continue
-                    case .scanned: store.update(id) { $0 = .connect(.scanned) }
-                    case .confirmed: confirmed = true
-                    case .expired: break
+                for _ in 0..<4 where !confirmed {
+                    let qr = try await Bilibili.qrGenerate()
+                    connectQR = qr.url
+                    store.update(id) { $0 = .connect(.qr) }
+                    poll: while true {
+                        try await Task.sleep(nanoseconds: 1_500_000_000)
+                        switch try await Bilibili.qrPoll(qr.key) {
+                        case .waiting: continue
+                        case .scanned: store.update(id) { $0 = .connect(.scanned) }
+                        case .confirmed: confirmed = true; break poll
+                        case .expired: break poll
+                        }
                     }
-                    if confirmed { break }
                 }
                 connectQR = nil
-                guard confirmed else {
+                guard confirmed else {   // 一直没扫：卡片回到「一键连接」，不额外提示
                     store.update(id) { $0 = .connect(.idle) }
-                    store.push(.error("二维码过期了，再点一次「一键连接」就好"))
                     return
                 }
                 store.update(id) { $0 = .connect(.connecting) }
