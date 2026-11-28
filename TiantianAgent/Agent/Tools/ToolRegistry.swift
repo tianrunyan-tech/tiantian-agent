@@ -93,7 +93,7 @@ extension AgentActions {
             // 定稿的确认语：从哪天开始、哪几天、几点练、提前几分钟叫
             let (h, _) = TimeUtil.split(g.time)
             let start = TimeUtil.relativeDay(TimeUtil.date(g.startDate))
-            say("建好啦～从\(start)起，\(TimeUtil.daysLabel(g.days))\(TimeUtil.period(h)) \(TimeUtil.spoken(g.time, withPeriod: false))练，我会提前 \(TimeUtil.remindLead) 分钟在这里叫你，把当天要练的视频直接发给你。")
+            say("建好啦～从**\(start)起，\(TimeUtil.daysLabel(g.days))\(TimeUtil.period(h)) \(TimeUtil.spoken(g.time, withPeriod: false))**练，我会提前 \(TimeUtil.remindLead) 分钟在这里叫你，把当天要练的视频直接发给你。")
             showGoalCard(g.id)
             return ["ok": true, "goal_id": g.id, "title": g.title, "first_practice_date": g.startDate,
                     "note": "确认语和目标卡已显示。本轮到此结束：不要再输出任何文字。"]

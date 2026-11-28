@@ -54,6 +54,8 @@ struct JobPost: Identifiable, Hashable {
     let url: String             // 小红书原帖
     let highlights: [String]    // 匹配点兜底（模型生成失败时用）
     let pool: Pool
+    /// 真实帖子的发布时间（从小红书抓下来的）；模拟数据没有，就按「刚发 2 小时」算
+    var publishedAt: Date? = nil
 }
 
 enum JobStatus: String, Codable { case pending, applied, rejected }

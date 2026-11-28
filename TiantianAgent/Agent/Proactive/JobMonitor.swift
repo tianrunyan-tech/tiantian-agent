@@ -77,8 +77,8 @@ extension AgentController {
             store.log("检查了「\(t.title)」，没有新的符合的招聘帖")
             return
         }
-        // 模拟「刚发不久」：发布于 2 小时前
-        let published = now.addingTimeInterval(-2 * 3600)
+        // 真实帖子用它的发布时间；模拟数据按「刚发不久」：2 小时前
+        let published = p.publishedAt ?? now.addingTimeInterval(-2 * 3600)
         store.state.leads[p.id] = JobLead(id: p.id, trackingId: t.id, publishedAt: published, foundAt: now, matchPoints: p.highlights)
         store.log("检查了「\(t.title)」，发现新岗位：\(p.company) · \(p.title)")
         Task {
@@ -95,13 +95,12 @@ extension AgentController {
     // MARK: 我已投递 / 不合适（对话里的岗位卡、岗位详情页底部，都走这里）
     // 状态的确认一律由 Agent 在对话里说，页面上不放提示和状态条。
 
-    /// 「我已投递」：用户消息 + 定稿回复
+    /// 「我已投递」：用户消息 + 定稿回复（不报已投递几个，没用）
     /// fromPage：从岗位详情页点的，对话里看不到是哪个岗位，用户消息里带上岗位名
     func applyFromChat(_ postId: String, fromPage: Bool = false) {
         guard let lead = store.state.leads[postId], lead.status == .pending else { return }
         withAnimation(.easeOut(duration: 0.2)) { actions.setLeadStatus(postId, .applied) }
-        let n = store.leads(of: lead.trackingId, .applied).count
-        let reply = "记上啦～已投递 \(n) 个。"
+        let reply = "记上啦～"
         store.push(.text(role: .user, text: fromPage ? "我已投递「\(Self.postName(postId))」" : "我已投递"),
                    .text(role: .agent, text: reply))
         store.recordAppTurn(event: "天天把岗位 post_id=\(postId) 标为已投递", reply: reply)
