@@ -342,7 +342,7 @@
     "type": "function",
     "function": {
       "name": "create_job_tracking",
-      "description": "创建一条求职跟进：默认先找最近 backfill_days 天已发布的岗位（几分钟后 App 会单独告诉天天），之后每天在 check_times 检查小红书上新发的招聘帖，有符合的推送到对话里。跟进卡会自动放在你的话下面。调用后用工具返回的 conditions、check_times_spoken、backfill 写确认语。",
+      "description": "创建一条求职跟进：默认先找最近 backfill_days 天已发布的岗位（几分钟后 App 会单独告诉天天），之后每天在 check_times 检查小红书上新发的招聘帖，有符合的推送到对话里。App 会用你写的 summary 拼好确认语并显示跟进卡，调用后本轮结束，你不要再说话。",
       "parameters": {
         "type": "object",
         "properties": {
@@ -396,13 +396,18 @@
               "type": "string"
             },
             "description": "其他要求，用天天的原话、短语：到岗时间、每周天数、实习时长、经验、技术栈、远程、工作时长、不考虑什么。例如 [\"每周到岗 4 天\",\"可实习 3 个月\"]"
+          },
+          "summary": {
+            "type": "string",
+            "description": "一句话说清天天要找什么，App 会放在「好～我会帮你找」后面并加粗。只写核心内容，不带开头、不带句号、不加粗：先说「什么方向的什么岗位 + 类型」，再接最重要的一两个条件（城市、公司偏好、关键要求），用自然的话，不要罗列关键词、不用「·」。例如「AI 方向的算法实习，城市不限，优先看大厂」「C 端方向的 AI 产品经理校招，北京、杭州都可以」"
           }
         },
         "required": [
           "role",
           "job_types",
           "cities",
-          "directions"
+          "directions",
+          "summary"
         ],
         "additionalProperties": false
       }

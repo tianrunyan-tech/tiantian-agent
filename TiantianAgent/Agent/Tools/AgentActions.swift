@@ -35,7 +35,7 @@ extension AgentActions {
             .replacingOccurrences(of: #"[ \t]+\n"#, with: "\n", options: .regularExpression)
             .replacingOccurrences(of: #"\n\s*\n+"#, with: "\n\n", options: .regularExpression)
         guard !t.isEmpty else { return }
-        store.push(.text(role: .agent, text: t))
+        store.push(.text(role: .agent, text: Self.tidy(t)))   // 中文和中文之间不留空格
     }
 
     /// 连接卡 + 卡片前的定稿文案（产品确定的原话，只替换需求词）

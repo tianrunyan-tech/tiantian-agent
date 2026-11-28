@@ -24,7 +24,7 @@ enum ToolDefs {
     /// 终结类工具：放出一张需要天天操作的卡片，卡片前的话由工具按定稿文案自己说。
     /// 执行后本轮立刻结束（AgentBrain 不再请求模型），等天天操作后以【App 事件】继续。
     static let endsTurn: Set<String> = ["show_connect_card", "show_video_results", "ask_questions", "create_goal",
-                                         "search_recent_jobs", "record_job_feedback"]
+                                         "create_job_tracking", "search_recent_jobs", "record_job_feedback"]
 }
 
 extension AgentActions {
@@ -160,11 +160,18 @@ extension AgentActions {
                 store.state.trackings[i].backfillDays = days
                 store.state.trackings[i].backfillDueAt = Date().addingTimeInterval(JobMonitorTiming.backfillDelay)
             }
-            showTrackingCard(t.id)   // 卡片暂存，放在你接下来说的话下面
-            return ["ok": true, "tracking_id": t.id, "title": t.title, "conditions": Self.conditions(t),
-                    "check_times_spoken": TimeUtil.clockList(t.checkTimes),
-                    "backfill": days > 0 ? "已开始找最近\(Self.daysText(days))发布的岗位，几分钟后找好，App 会单独告诉天天" : "不找以前的",
-                    "note": "跟进卡会放在你的话下面。现在写确认语，参考 jobSearch 手册里的写法。"]
+            // 确认语「混合」：第一段里「要找什么」由模型用自己的话写（summary），其余文字、加粗、分段由代码拼，保证每次格式一致
+            let core = Self.tidy((input["summary"]?.string ?? "")
+                .replacingOccurrences(of: "**", with: "")
+                .trimmingCharacters(in: CharacterSet(charactersIn: " 。.，,")))
+            let what = core.isEmpty ? Self.conditions(t) : core
+            let summary = "好～我会帮你找" + (what.first?.isASCII == true ? " " : "") + "**\(what)**。"
+            let first = days > 0 ? "我先找最近\(Self.daysText(days))发布的岗位，找到就发给你。" : ""
+            let check = "从今天起，我会每天在**\(TimeUtil.clockList(t.checkTimes))** 检查一次，有新岗位符合条件就告诉你。"
+            let wrap = "岗位追踪已经设好了。点下方卡片，或到「目标」页，都能查看进展和岗位。想调整筛选条件或更新时间，随时跟我说～"
+            store.push(.text(role: .agent, text: [summary, first + check, wrap].joined(separator: "\n\n")))
+            showTrackingCard(t.id)
+            return ["ok": true, "tracking_id": t.id, "note": "确认语和跟进卡已显示。本轮到此结束：不要再输出任何文字。"]
 
         case "search_recent_jobs":
             guard let id = input["tracking_id"]?.string, let t = store.tracking(id) else { throw ToolError(message: "找不到跟进") }

@@ -108,9 +108,9 @@ extension AgentActions {
 
     /// 中文和中文之间不留空格，中文和英文、数字之间留一个：「跟进 内容运营 机会」→「跟进内容运营机会」
     static func tidy(_ s: String) -> String {
-        let cjk = "\\p{Han}"
+        let cjk = "[\\p{Han}，。、：；！？「」（）～]"
         return s.trimmingCharacters(in: .whitespaces)
-            .replacingOccurrences(of: "(?<=\(cjk))\\s+(?=\(cjk))", with: "", options: .regularExpression)
+            .replacingOccurrences(of: "(?<=\(cjk))[ \\t]+(?=\(cjk))", with: "", options: .regularExpression)
     }
 
     /// 天天的筛选条件，用在确认语、跟进详情的描述和 <context> 里：
