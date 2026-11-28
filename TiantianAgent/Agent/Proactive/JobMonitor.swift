@@ -120,7 +120,7 @@ extension AgentController {
         withAnimation(.easeOut(duration: 0.2)) { actions.setLeadStatus(postId, status) }
         switch status {
         case .applied: store.showToast("已移到「已投递」")
-        case .rejected: store.showToast("已从待投递移除，以后少推这类")
+        case .rejected: break   // 页面上的「已标记为不合适」状态条已经说明了，不再弹提示
         case .pending: store.showToast("已移回「待投递」")
         }
     }
