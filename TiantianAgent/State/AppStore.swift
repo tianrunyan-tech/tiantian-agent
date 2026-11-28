@@ -74,6 +74,7 @@ final class AppStore: ObservableObject {
                 return m
             }
             state = s
+            JobLibrary.remote = s.remotePosts
         } else {
             state = AppState()
         }

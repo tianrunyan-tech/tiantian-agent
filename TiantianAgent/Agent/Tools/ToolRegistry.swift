@@ -155,10 +155,10 @@ extension AgentActions {
                                        extras: input["extras"]?.stringArray ?? [],
                                        checkTimes: input["check_times"]?.stringArray ?? [])
             let days = input["backfill_days"]?.int ?? 14
-            // 先找最近几天的：真实查找要几分钟，这里只登记，JobMonitor 到点找完再单独发「已经帮你找好了…」+ 跟进卡
+            // 先找最近几天的：这里只登记，JobMonitor 调搜索服务（要几分钟），找完再单独发「已经帮你找好了…」+ 跟进卡
             if days > 0, let i = store.state.trackings.firstIndex(where: { $0.id == t.id }) {
                 store.state.trackings[i].backfillDays = days
-                store.state.trackings[i].backfillDueAt = Date().addingTimeInterval(JobMonitorTiming.backfillDelay)
+                store.state.trackings[i].backfillDueAt = Date()   // 标记「正在找」，JobMonitor 下一次 tick 就开始搜
             }
             // 确认语「混合」：第一段里「要找什么」由模型用自己的话写（summary），其余文字、加粗、分段由代码拼，保证每次格式一致
             let core = Self.tidy((input["summary"]?.string ?? "")

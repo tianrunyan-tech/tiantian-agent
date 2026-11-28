@@ -158,6 +158,8 @@ struct AppState: Codable, Equatable {
     /// 找工作：跟进 + 岗位状态（key = 岗位 id）
     var trackings: [JobTracking] = []
     var leads: [String: JobLead] = [:]
+    /// 搜索服务从小红书找到的真实岗位（key = note_id）
+    var remotePosts: [String: JobPost] = [:]
 
     static let greeting = "嗨～我是你的个人助理，最近有什么想做的事？我来帮你～"
 }
@@ -182,6 +184,7 @@ extension AppState {
         s.pendingOptionId = get(.pendingOptionId, s.pendingOptionId)
         s.trackings = get(.trackings, s.trackings)
         s.leads = get(.leads, s.leads)
+        s.remotePosts = get(.remotePosts, s.remotePosts)
         self = s
     }
 }

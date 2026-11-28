@@ -7,7 +7,8 @@
 #   2. 只留发布时间在范围内、没推过的帖子
 #   3. 逐条读帖子 + 模型提取（xhs_extract.py）：不是招聘帖、不符合条件的丢掉
 #   4. 返回 App 的 JobPost JSON；提取结果按 note_id 缓存，同一条帖子不重复花钱
-# 运行：python3 Server/job_service.py   （监听 127.0.0.1:8787，模拟器里的 App 直接访问）
+# 运行：python3 Server/job_service.py   （监听 127.0.0.1:8790，模拟器里的 App 直接访问）
+# 测试：python3 Server/job_service.py --links <链接1,链接2>   跳过小红书搜索，把这几条帖子当作搜索结果（没登录时测后面的流程用）
 # 前提：xhs-job-monitor 装在 ~/.claude/skills/xhs-job-monitor，并且 `xhs login --qrcode` 登录过小红书
 # 接口：
 #   GET  /health  → {"ok": true, "logged_in": true/false}
@@ -24,10 +25,11 @@ sys.path.insert(0, os.path.expanduser("~/.claude/skills/xhs-job-monitor/scripts"
 import xhs_extract                                   # noqa: E402
 from adapters.xhs_cli import XhsCliAdapter, XhsCliError  # noqa: E402
 
-PORT = 8787
+PORT = 8790
 CACHE = os.path.join(HERE, ".cache", "notes.json")
 CLI_TIMEOUT = 40
 lock = threading.Lock()
+TEST_LINKS = []   # --links 传进来的测试帖子
 
 
 class Xhs(XhsCliAdapter):
@@ -64,7 +66,7 @@ def keywords(req):
     for t in types:
         out.append(role + ("实习" if t == "实习" else t))
     dirs = [d for d in req.get("directions") or [] if d]
-    if dirs:
+    if dirs and dirs[0].replace(" ", "").lower() not in role.lower():   # 「AI」+「AI产品经理」不再拼
         out.append(dirs[0].replace(" ", "") + role + ("实习" if "实习" in types else ""))
     seen, res = set(), []
     for k in out:
@@ -99,15 +101,23 @@ def search(req):
     since = datetime.now(timezone(timedelta(hours=8))) - timedelta(days=days)
     cond = conditions_text(req)
 
-    # 1. 搜
+    # 1. 搜（测试模式：直接用 --links 给的帖子）
     candidates = {}
-    for kw in keywords(req):
+    if TEST_LINKS:
+        from schemas import NoteSummary
+        for link in TEST_LINKS:
+            n = xhs_extract.fetch_note(link)
+            if n["note_id"] not in exclude:
+                candidates[n["note_id"]] = NoteSummary(note_id=n["note_id"], note_url=link, keyword="test", title=n["title"],
+                                                       publish_time=datetime.fromtimestamp(n["time_ms"] / 1000).strftime("%Y-%m-%d %H:%M") if n.get("time_ms") else None)
+    for kw in ([] if TEST_LINKS else keywords(req)):
         for page in (1, 2):
             try:
                 notes = xhs.search(kw, sort="latest", note_type="image", page=page)
             except XhsCliError as e:
-                if e.category in ("auth_error", "captcha_required"):
-                    return {"status": "login_required", "posts": [], "message": e.message}
+                # 登录失效时 xhs 的报错不一定说「登录」（有时只是 cookie 刷新失败的警告），所以再确认一次登录状态
+                if e.category in ("auth_error", "captcha_required") or not xhs.is_authenticated():
+                    return {"status": "login_required", "posts": [], "message": "小红书没登录，先运行 xhs login --qrcode"}
                 return {"status": "error", "posts": [], "message": e.message}
             stop = False
             for n in notes:
@@ -179,5 +189,8 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    if "--links" in sys.argv:
+        TEST_LINKS = sys.argv[sys.argv.index("--links") + 1].split(",")
+        print("测试模式：不搜小红书，用这些帖子当搜索结果：", TEST_LINKS, flush=True)
     print(f"岗位搜索服务：http://127.0.0.1:{PORT}", flush=True)
     ThreadingHTTPServer(("127.0.0.1", PORT), Handler).serve_forever()

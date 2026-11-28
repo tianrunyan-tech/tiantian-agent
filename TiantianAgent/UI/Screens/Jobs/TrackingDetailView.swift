@@ -63,7 +63,7 @@ struct TrackingDetailView: View {
 
                 VStack(alignment: .leading, spacing: 32) {
                     if pending.isEmpty && applied.isEmpty {
-                        Text(t.backfillDueAt != nil
+                        Text(t.backfillDays != nil
                              ? "正在找最近\(AgentActions.daysText(t.backfillDays ?? 14))发布的岗位，找好了会在对话里告诉你～"
                              : "还没有符合的岗位，有新的会第一时间在对话里告诉你～")
                             .font(.app(15)).foregroundStyle(T.muted).padding(.horizontal, 4)

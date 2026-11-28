@@ -3,7 +3,8 @@
 //
 // 【层】Integrations（外部系统）
 // 【职责】小红书招聘帖的数据来源 + 和跟进条件的匹配。
-// 【现状】模拟数据：下面的帖子是「已经结构化提取好」的样子，公司名均为虚构。
+// 【现状】真实岗位来自本地搜索服务（Integrations/JobService.swift → Server/job_service.py），存在 remote 里；
+//         服务没开或小红书没登录时，退回用下面的示例数据（公司名均为虚构），保证演示不断。
 //         - pool = .backfill：跟进创建前就发布了的帖子，首次批量查找（最近一周）时用
 //         - pool = .fresh：之后陆续出现的新帖子，每次定时检查发现一个
 // 【TODO】接入真实链路（参考 github.com/tianrunyan-tech/xhs-job-monitor）：
@@ -14,7 +15,10 @@
 import Foundation
 
 enum JobLibrary {
-    static func post(_ id: String) -> JobPost? { posts.first { $0.id == id } }
+    /// 搜索服务找到的真实岗位（AppStore 启动时和每次搜到新岗位时同步进来）
+    nonisolated(unsafe) static var remote: [String: JobPost] = [:]
+
+    static func post(_ id: String) -> JobPost? { remote[id] ?? posts.first { $0.id == id } }
 
     /// 岗位是否符合跟进条件
     static func matches(_ p: JobPost, _ t: JobTracking) -> Bool {
@@ -158,14 +162,6 @@ enum JobLibrary {
                 highlights: ["图文多模态模型", "有论文或竞赛优先"], pool: .backfill(hoursAgo: 96)),
 
         // —— 之后陆续出现的新帖子（定时检查时发现）——
-        // —— 真实帖子（Tools/xhs_extract.py 从小红书抓取并提取，🎉MIT穿戴团队招AI产品经理实习生）——
-        JobPost(id: "6b08f6ed000000002a02fff3", company: "MIT 穿戴团队", title: "AI 产品经理实习生", city: "深圳", type: "实习", grade: nil, role: "产品",
-                directions: ["AI", "运动健康", "智能穿戴", "出海"],
-                duties: ["参与海外用户访谈并整理反馈，从言行中发现需求", "主导 AI 功能设计与迭代并跟进上线与验收", "参与 Prompt 设计、测试集建设与 AI 输出评估", "与工程、算法、硬件团队协作推进交付并闭环问题"],
-                requirements: ["本科或硕士在读，人机交互、心理学、计算机、运动科学等背景优先", "具备同理心与好奇心，能从对话与行为中挖掘真实需求", "能主动推进，把想法做成可上线验证的功能", "能读懂并整理海外用户反馈及英文材料"],
-                notes: ["有 C 端或 AI 产品、用户研究经验优先", "有 Prompt 优化、模型评估、Agent 或 RAG 实践加分", "爱运动或使用穿戴产品如 WHOOP、Oura 加分", "有留学或海外生活经历加分", "表现优秀可转正或获推荐信", "投递可附最满意的作品或案例"],
-                email: "1113643580@qq.com", subject: nil, url: "https://xhslink.cn/o/A5a0FBKib8L",
-                highlights: ["与 MIT 团队共事", "面向欧美用户"], pool: .fresh, publishedAt: Date(timeIntervalSince1970: 1795749613)),
         JobPost(id: "f01", company: "晨曦智能", title: "AI 产品经理 · 多模态方向", city: "上海", type: "校招", grade: "26 届", role: "产品",
                 directions: ["AIGC", "多模态"],
                 duties: ["负责多模态生成能力的产品规划，比如图文和视频理解", "设计创作者工具里的 AI 功能", "和算法一起定义评测集"],

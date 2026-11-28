@@ -73,6 +73,24 @@ extension AgentActions {
         return added
     }
 
+    /// 搜到的岗位放进「待投递」（真实岗位顺便存下来），返回新放进去的个数
+    @discardableResult
+    func addFoundPosts(_ found: [(JobPost, Date)], to trackingId: String, remote: Bool) -> Int {
+        var added = 0
+        for (p, published) in found where store.state.leads[p.id] == nil {
+            if remote { rememberRemote(p) }
+            store.state.leads[p.id] = JobLead(id: p.id, trackingId: trackingId, publishedAt: published, foundAt: Date())
+            added += 1
+        }
+        return added
+    }
+
+    /// 存下搜索服务找到的真实岗位（存盘 + 同步给 JobLibrary，页面上才查得到）
+    func rememberRemote(_ p: JobPost) {
+        store.state.remotePosts[p.id] = p
+        JobLibrary.remote[p.id] = p
+    }
+
     // MARK: 岗位状态
 
     func setLeadStatus(_ postId: String, _ status: JobStatus) {

@@ -3,9 +3,11 @@
 //
 // 【层】Proactive（主动行为）
 // 【职责】找工作场景里 Agent 主动找天天的部分：
-//         1. 定时检查：到了跟进的检查时间（默认 09:00、21:00），看有没有新的符合条件的招聘帖，
+//         1. 建跟进后先找最近两周的：调搜索服务（Integrations/JobService.swift），找完发「已经帮你找好了…」+ 跟进卡
+//         2. 定时检查：到了跟进的检查时间，调搜索服务找新发的符合条件的招聘帖，
 //            有就推送到对话（时间戳 + 一句定稿开场 + 岗位卡）
-//         2. 岗位卡和岗位详情页上的按钮：我已投递 / 不合适 / 撤销
+//         搜索服务没开或小红书没登录时，退回示例数据（XiaohongshuJobs.swift），并记进日记。
+//         3. 岗位卡和岗位详情页上的按钮：我已投递 / 不合适
 //         检查、去重、状态都由代码负责；只有岗位卡上的 2 条匹配点交给模型写（失败用帖子自带的兜底）。
 // 【触发】tickJobs() 跟着 ReminderEngine.tick() 一起，每 20 秒、以及 App 回到前台时调用。
 // 【提示词】Prompts/Scenarios/jobSearch.reminder.md（匹配点怎么写）
@@ -16,10 +18,17 @@ import SwiftUI
 
 /// 找工作的时间参数
 enum JobMonitorTiming {
-    /// 建跟进后「先找最近两周的」要多久找完（真实抓取小红书大约要几分钟）
-    static let backfillDelay: TimeInterval = 5 * 60
     /// 问了「哪里不合适？」之后，最多等多久再恢复推送
     static let reasonWait: TimeInterval = 30 * 60
+    /// 定时检查时找最近几天发布的
+    static let checkDays = 2
+}
+
+/// 正在进行的搜索（只在内存里，避免同一个跟进重复发起）
+@MainActor
+enum JobSearchState {
+    static var backfilling: Set<String> = []
+    static var checking: Set<String> = []
 }
 
 extension AgentController {
@@ -32,7 +41,7 @@ extension AgentController {
             if now.timeIntervalSince(since) < JobMonitorTiming.reasonWait { return }
             store.awaitingRejectReasonSince = nil
         }
-        finishBackfills(now: now)
+        startBackfills()
         for t in store.state.trackings {
             guard let due = lastScheduledCheck(t, before: now), due > t.lastCheckAt else { continue }
             if let i = store.state.trackings.firstIndex(where: { $0.id == t.id }) { store.state.trackings[i].lastCheckAt = now }
@@ -40,20 +49,57 @@ extension AgentController {
         }
     }
 
-    /// 建跟进时登记的「先找最近几天的」：到点了就找，找完发一句 + 跟进卡
-    private func finishBackfills(now: Date) {
-        guard !store.agentBusy else { return }   // 别插进正在进行的对话中间
-        for t in store.state.trackings {
-            guard let due = t.backfillDueAt, due <= now, let days = t.backfillDays,
-                  let i = store.state.trackings.firstIndex(where: { $0.id == t.id }) else { continue }
-            store.state.trackings[i].backfillDueAt = nil
-            store.state.trackings[i].backfillDays = nil
-            let n = actions.backfillJobs(t.id, days: days)
-            let reply = n > 0
-                ? "已经帮你找好了最近\(AgentActions.daysText(days))新发布的岗位，我整理到跟进表里，可以点击查看和投递。"
-                : "最近\(AgentActions.daysText(days))还没有符合条件的岗位，有新发布的我第一时间告诉你。"
-            store.push(.text(role: .agent, text: reply), .tracking(trackingId: t.id))
-            store.recordAppTurn(event: "「\(t.title)」最近\(AgentActions.daysText(days))的岗位找完了，放进待投递 \(n) 个", reply: reply)
+    /// 建跟进时登记的「先找最近几天的」：调搜索服务，找完发一句 + 跟进卡。
+    /// App 中途被关掉的话，下次打开会重新找（backfillDays 还在）。
+    private func startBackfills() {
+        for t in store.state.trackings where t.backfillDays != nil && !JobSearchState.backfilling.contains(t.id) {
+            let days = t.backfillDays!
+            JobSearchState.backfilling.insert(t.id)
+            Task {
+                defer { JobSearchState.backfilling.remove(t.id) }
+                let (posts, source) = await findPosts(t, days: days, limit: 10)
+                await waitUntilQuiet()
+                guard let i = store.state.trackings.firstIndex(where: { $0.id == t.id }) else { return }
+                store.state.trackings[i].backfillDueAt = nil
+                store.state.trackings[i].backfillDays = nil
+                let n = actions.addFoundPosts(posts, to: t.id, remote: source == "小红书搜索")
+                store.log("找了最近 \(days) 天的岗位（\(source)），放进待投递 \(n) 个")
+                let reply = n > 0
+                    ? "已经帮你找好了最近\(AgentActions.daysText(days))新发布的岗位，我整理到跟进表里，可以点击查看和投递。"
+                    : "最近\(AgentActions.daysText(days))还没有符合条件的岗位，有新发布的我第一时间告诉你。"
+                store.push(.text(role: .agent, text: reply), .tracking(trackingId: t.id))
+                store.recordAppTurn(event: "「\(t.title)」最近\(AgentActions.daysText(days))的岗位找完了，放进待投递 \(n) 个", reply: reply)
+            }
+        }
+    }
+
+    /// 去小红书找岗位：先调搜索服务；服务没开 / 没登录，退回示例数据
+    private func findPosts(_ t: JobTracking, days: Int, limit: Int) async -> ([(JobPost, Date)], String) {
+        let seen = Array(store.state.leads.keys)
+        switch await JobService.search(t, days: days, exclude: seen, limit: limit) {
+        case .ok(let posts):
+            return (posts.map { ($0, $0.publishedAt ?? Date()) }, "小红书搜索")
+        case .loginRequired:
+            store.log("岗位搜索服务提示小红书没登录，这次用示例数据")
+            return (sample(t, days: days, limit: limit), "示例数据")
+        case .unavailable(let why):
+            store.log("岗位搜索服务连不上（\(why)），这次用示例数据")
+            return (sample(t, days: days, limit: limit), "示例数据")
+        }
+    }
+
+    private func sample(_ t: JobTracking, days: Int, limit: Int) -> [(JobPost, Date)] {
+        let seen = Set(store.state.leads.keys)
+        if limit == 1 {   // 定时检查：示例数据里每次「发现」一个新帖子，按刚发 2 小时算
+            return JobLibrary.nextFresh(t, seen: seen).map { [($0, $0.publishedAt ?? Date().addingTimeInterval(-2 * 3600))] } ?? []
+        }
+        return JobLibrary.backfill(t, days: days).filter { !seen.contains($0.0.id) }
+    }
+
+    /// 别插进正在进行的对话、也别插在「哪里不合适？」和天天的回答中间
+    private func waitUntilQuiet() async {
+        while store.agentBusy || store.awaitingRejectReasonSince.map({ Date().timeIntervalSince($0) < JobMonitorTiming.reasonWait }) == true {
+            try? await Task.sleep(nanoseconds: 2_000_000_000)
         }
     }
 
@@ -70,24 +116,27 @@ extension AgentController {
         return candidates.filter { $0 <= now }.max()
     }
 
-    /// 检查一次：模拟数据里每次发现一个新帖子
+    /// 检查一次：找最近新发的、没推过的符合条件的岗位，推最新的一个
     func runCheck(_ t: JobTracking, now: Date = Date()) {
-        let seen = Set(store.state.leads.keys)
-        guard let p = JobLibrary.nextFresh(t, seen: seen) else {
-            store.log("检查了「\(t.title)」，没有新的符合的招聘帖")
-            return
-        }
-        // 真实帖子用它的发布时间；模拟数据按「刚发不久」：2 小时前
-        let published = p.publishedAt ?? now.addingTimeInterval(-2 * 3600)
-        store.state.leads[p.id] = JobLead(id: p.id, trackingId: t.id, publishedAt: published, foundAt: now, matchPoints: p.highlights)
-        store.log("检查了「\(t.title)」，发现新岗位：\(p.company) · \(p.title)")
+        guard !JobSearchState.checking.contains(t.id) else { return }
+        JobSearchState.checking.insert(t.id)
         Task {
+            defer { JobSearchState.checking.remove(t.id) }
+            let (found, source) = await findPosts(t, days: JobMonitorTiming.checkDays, limit: 1)
+            guard let (p, published) = found.first, store.state.leads[p.id] == nil else {
+                store.log("检查了「\(t.title)」（\(source)），没有新的符合的招聘帖")
+                return
+            }
+            if source == "小红书搜索" { actions.rememberRemote(p) }
+            store.state.leads[p.id] = JobLead(id: p.id, trackingId: t.id, publishedAt: published, foundAt: now, matchPoints: p.highlights)
+            store.log("检查了「\(t.title)」（\(source)），发现新岗位：\(p.company) · \(p.title)")
             store.typing = true
             let points = await JobPushWriter.points(for: p, tracking: t, store: store)
             store.typing = false
             store.state.leads[p.id]?.matchPoints = points
+            await waitUntilQuiet()
             let intro = "发现 1 个新机会，和你的条件很匹配，建议尽快投："
-            store.push(.time("今天 \(TimeUtil.hhmm(now))"), .text(role: .agent, text: intro), .jobPush(trackingId: t.id, postId: p.id))
+            store.push(.time("今天 \(TimeUtil.hhmm(Date()))"), .text(role: .agent, text: intro), .jobPush(trackingId: t.id, postId: p.id))
             store.recordAppTurn(event: "定时检查发现新岗位 post_id=\(p.id)：\(p.company) · \(p.title)，已推送给天天", reply: intro)
         }
     }

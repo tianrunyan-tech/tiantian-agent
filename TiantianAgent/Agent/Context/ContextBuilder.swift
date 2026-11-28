@@ -67,8 +67,8 @@ enum ContextBuilder {
                     JobLibrary.post(l.id).map { "post_id=\($0.id)（\($0.company) · \($0.title)，\(l.status == .applied ? "已投递" : "不合适")）" }
                 }.joined(separator: "；")
             }
-            if let due = t.backfillDueAt {
-                line += "\n  最近\(AgentActions.daysText(t.backfillDays ?? 14))的岗位正在找，预计 \(TimeUtil.hhmm(due)) 左右找好，找好后 App 会自动告诉天天"
+            if t.backfillDays != nil {
+                line += "\n  最近\(AgentActions.daysText(t.backfillDays ?? 14))的岗位正在找，找好后 App 会自动告诉天天"
             }
             // 最近标为不合适、还没说原因的岗位（等天天说原因时用 record_job_feedback）
             if let waiting = rejected.filter({ $0.rejectReason == nil }).max(by: { ($0.statusAt ?? .distantPast) < ($1.statusAt ?? .distantPast) }),

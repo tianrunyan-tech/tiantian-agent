@@ -208,7 +208,8 @@ TiantianAgent/
 ### 找工作：定时检查招聘帖（`JobMonitor.swift`）
 
 - **触发**：跟在 `ReminderEngine.tick()` 后面。每个跟进有检查时间（默认 09:00、14:00、19:00）；到了最近一个检查时间、且上次检查早于它，就检查一次。错过的检查（比如 App 没打开）在下次打开时补一次，不会连发。
-- **先找最近两周的**：建跟进时只登记（`backfillDays`、`backfillDueAt`），真实抓取要几分钟，演示里固定等 5 分钟（`JobMonitorTiming.backfillDelay`）。到点后 `finishBackfills` 把岗位放进「待投递」，再发「已经帮你找好了最近两周新发布的岗位…」+ 跟进卡。等待期间跟进详情显示「正在找…」，<context> 里也会告诉模型还在找。
+- **岗位从哪来**：`Integrations/JobService.swift` 调本地岗位搜索服务 `Server/job_service.py`（127.0.0.1:8790）。服务复用 xhs-job-monitor：按条件拼搜索词 → `xhs` CLI 按最新搜小红书 → 读帖子 → 模型判断是不是真实招聘帖、符不符合条件（`Server/xhs_extract.py`；帖子没提到的不算冲突）→ 返回岗位。提取结果按 note_id + 条件缓存在 `Server/.cache/`。找到的真实岗位存在 `AppState.remotePosts`。服务没开或小红书没登录时，退回示例数据（`XiaohongshuJobs.swift`），并记进日记。
+- **先找最近两周的**：建跟进时只登记（`backfillDays`），`startBackfills` 马上调搜索服务（要几分钟），找完把岗位放进「待投递」，再发「已经帮你找好了最近两周新发布的岗位…」+ 跟进卡。等待期间跟进详情显示「正在找…」，<context> 里也会告诉模型还在找。
 - **代码负责**：找符合条件、没推过的帖子，放进「待投递」，推送「时间戳 + 定稿开场 + 岗位卡」，写日记，并用 `recordAppTurn` 把这次推送补进对话历史，模型之后聊天时知道推过什么。
 - **模型只写 2 条匹配点**：`JobPushWriter` 用 `jobSearch.reminder.md` 作为 system，输入天天的条件、说过的不合适原因、记忆和帖子全文。比如天天说过不想要需要作品集的岗位，下一条推送会写「不要求作品集」。失败或 25 秒没回来，用帖子自带的要点兜底。
 - **岗位状态**：待投递 / 已投递 / 不合适。对话里的岗位卡和岗位详情页读的是同一份状态。状态的确认都由 Agent 在对话里说，页面上不放提示、状态条和撤销按钮：详情页点「我已投递」「不合适」会回到对话，走和岗位卡一样的流程；想撤销就在对话里说，模型用 `set_job_status` 改回来。
@@ -242,8 +243,8 @@ TiantianAgent/
 
 ## 11. 已知限制
 
-- **小红书**：授权、收藏夹读取和招聘帖都是模拟的（`Integrations/XiaohongshuLibrary.swift`、`XiaohongshuJobs.swift`）。真实的招聘帖可以参考 xhs-job-monitor 的做法：按关键词搜帖子，读正文和首条评论，用模型抽成结构化字段，按 note_id 去重，放在后端定时跑。
-- **真实帖子试跑**：`Tools/xhs_extract.py <小红书链接>` 按 xhs-job-monitor 的流程把一条真实帖子变成 `JobPost`（读帖子页 → 模型判断是不是招聘帖、抽字段 → 输出可直接放进 `XiaohongshuJobs.swift` 的代码）。现在库里有一条真实帖子（MIT 穿戴团队 · AI 产品经理实习生），发布时间用帖子真实的。
+- **小红书**：授权和收藏夹读取是模拟的（`XiaohongshuLibrary.swift`）。招聘帖走本地搜索服务（见第 8 节），只在 Mac + 模拟器上能用；真机要把服务部署到后端，并换掉 `JobService.base`。服务还没读图片 OCR 和首条评论（xhs-job-monitor 支持），JD 只写在图片里的帖子会漏。
+- **运行搜索服务**：`python3 Server/job_service.py`。前提是装了 xhs-job-monitor（`~/.claude/skills/xhs-job-monitor`），并且 `xhs login --qrcode` 登录过小红书。没登录时可以用 `--links <链接>` 跳过搜索、把给定帖子当搜索结果，测后面的流程。单条帖子试提取：`python3 Server/xhs_extract.py <链接>`。
 - **岗位推送只在 App 打开时出现**：检查跑在 App 里，没有接系统通知；真实上线要放到后端定时检查，再发推送。
 - **Key 打包在 App 里**：只适合演示，上线前要改成自己的后端转发。
 - **对话历史没有压缩**：长期使用会越来越长。

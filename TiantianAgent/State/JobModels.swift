@@ -22,7 +22,7 @@ struct JobTracking: Codable, Identifiable, Equatable {
     var companyPref: String? = nil  // 公司偏好，天天的原意：「优先大厂」「只看字节、腾讯」「不看外包」；空 = 不限
     /// 其他要求，用天天的原话记：「每周到岗 4 天」「下个月到岗」「两年 React 经验」「全远程」「每周 10–15 小时」「纯投放不考虑」
     var extras: [String]? = nil
-    /// 建跟进时「先找最近几天的」：找岗位要几分钟，到 backfillDueAt 由 JobMonitor 找完再发消息
+    /// 建跟进时「先找最近几天的」：不为空 = 还在找（JobMonitor 调搜索服务，找完清掉）
     var backfillDays: Int? = nil
     var backfillDueAt: Date? = nil
     var checkTimes: [String]        // ["09:00", "21:00"]
@@ -31,7 +31,7 @@ struct JobTracking: Codable, Identifiable, Equatable {
 }
 
 /// 结构化后的招聘帖（字段对齐 xhs-job-monitor 的提取结果）
-struct JobPost: Identifiable, Hashable {
+struct JobPost: Identifiable, Hashable, Codable {
     enum Pool: Hashable {
         /// 跟进开始前就有的帖子：发布于跟进创建前 N 小时（首次批量查找时用）
         case backfill(hoursAgo: Int)
@@ -53,9 +53,15 @@ struct JobPost: Identifiable, Hashable {
     let subject: String?        // 邮件标题
     let url: String             // 小红书原帖
     let highlights: [String]    // 匹配点兜底（模型生成失败时用）
-    let pool: Pool
-    /// 真实帖子的发布时间（从小红书抓下来的）；模拟数据没有，就按「刚发 2 小时」算
+    var pool: Pool = .fresh     // 只有示例数据用；搜索服务返回的帖子都是 .fresh
+    /// 真实帖子的发布时间（从小红书抓下来的）；示例数据没有，就按「刚发 2 小时」算
     var publishedAt: Date? = nil
+
+    /// 和搜索服务（Server/job_service.py）返回的 JSON 对应；pool 不存
+    enum CodingKeys: String, CodingKey {
+        case id, company, title, city, type, grade, role, directions, duties, requirements, notes,
+             email, subject, url, highlights, publishedAt
+    }
 }
 
 enum JobStatus: String, Codable { case pending, applied, rejected }
