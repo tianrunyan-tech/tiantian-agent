@@ -39,8 +39,10 @@ extension AgentActions {
     }
 
     /// 连接卡 + 卡片前的定稿文案（产品确定的原话，只替换需求词）
-    func showConnectCard(need: String) {
-        say("好呀～想\(need)的话，我先从你 B 站收藏过的视频里帮你挑，都是你自己存过的，会更合你口味。\n需要先连一下你的 B 站收藏夹，我只看你的收藏，不会发布或改动任何东西～")
+    /// care：天天提到身体情况等限制时，模型写的一句回应，插在引导语中间
+    func showConnectCard(need: String, care: String? = nil) {
+        let c = care.map { Self.tidy($0) }.flatMap { $0.isEmpty ? nil : $0 }
+        say("好呀～想\(need)的话，我先从你 B 站收藏过的视频里帮你挑，都是你自己存过的，会更合你口味。" + (c ?? "") + "\n需要先连一下你的 B 站收藏夹，我只看你的收藏，不会发布或改动任何东西～")
         store.push(.connect(store.state.connected ? .done : .idle))
     }
 

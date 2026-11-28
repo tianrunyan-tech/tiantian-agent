@@ -46,7 +46,7 @@ extension AgentActions {
         switch name {
         case "show_connect_card":
             if store.state.connected { return ["ok": true, "note": "已经连接过了，不需要再连接"] }
-            showConnectCard(need: input["need"]?.string ?? "减脂")
+            showConnectCard(need: input["need"]?.string ?? "减脂", care: input["care"]?.string)
             return ["ok": true, "note": waitHint]
 
         case "search_favorites":
