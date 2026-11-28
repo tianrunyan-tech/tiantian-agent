@@ -20,6 +20,8 @@ final class AgentActions {
 
     /// 工具执行时临时决定「这一轮到此为止」（比如天天在弹窗里取消了删除，工具已经回了一句定稿）
     var endTurnRequested = false
+    /// 上次在 B 站搜视频的时间：收藏里挑不够 3 个时，要先搜过才能只给这几个
+    var lastBiliSearch: Date?
 
     /// 工具执行失败时抛出，message 会作为 tool 结果回传给模型（is_error）
     struct ToolError: Error { let message: String }

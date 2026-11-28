@@ -77,6 +77,7 @@ final class AppStore: ObservableObject {
             JobLibrary.remote = s.remotePosts
             Library.real = s.favVideos
             Library.realTotal = s.favTotal
+            Library.found = s.foundVideos
         } else {
             state = AppState()
         }

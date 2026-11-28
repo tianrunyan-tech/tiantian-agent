@@ -245,6 +245,8 @@ TiantianAgent/
 ## 11. 已知限制
 
 - **B 站收藏夹**：点「一键连接」后连接卡上显示 B 站登录二维码，天天用 B 站 App 扫码确认，App 读所有自建收藏夹（含私密的默认收藏夹），最多 300 个视频，存在 `AppState.favVideos`。登录 cookie 只在系统 cookie 存储里，App 不另存。用的是 B 站网页端非官方接口，可能会变；出错时连接卡回到「一键连接」并提示一行。收藏里的视频没有现成的「要点」，由模型在 `show_video_results` 的 `notes` 里按标题、简介、时长写。真机上没法扫自己屏幕上的二维码，之后要加「跳转 B 站 App 授权」或改成贴收藏夹链接。
+- **B 站搜索**：收藏里合适的跟练视频不到 3 个时，模型用 `search_bilibili` 去 B 站搜（不用登录，用桌面浏览器 UA）。挑出的不到 3 个又没搜过，`show_video_results` 会报错让模型先搜；搜索失败也算搜过，不会反复重试。这个接口不带签名，B 站风控会间歇性拦截（返回 HTML 页），被拦时就只用收藏里的。
+- **目标描述**：目标详情页顶部的描述由模型在 `create_goal` / `update_goal` 的 `summary` 里写（总结需求 + 什么时候练、多久、提前提醒，不写视频全名）；改时间、频率、视频时必须一起传新的 summary。旧目标没有 summary 时按规则拼。
 - **小红书**：招聘帖走本地搜索服务（见第 8 节），只在 Mac + 模拟器上能用；真机要把服务部署到后端，并换掉 `JobService.base`。服务还没读图片 OCR 和首条评论（xhs-job-monitor 支持），JD 只写在图片里的帖子会漏。
 - **运行搜索服务**：`python3 Server/job_service.py`。前提是装了 xhs-job-monitor（`~/.claude/skills/xhs-job-monitor`），并且 `xhs login --qrcode` 登录过小红书。没登录时可以用 `--links <链接>` 跳过搜索、把给定帖子当搜索结果，测后面的流程。单条帖子试提取：`python3 Server/xhs_extract.py <链接>`。
 - **岗位推送只在 App 打开时出现**：检查跑在 App 里，没有接系统通知；真实上线要放到后端定时检查，再发推送。

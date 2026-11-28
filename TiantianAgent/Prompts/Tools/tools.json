@@ -46,6 +46,26 @@
   {
     "type": "function",
     "function": {
+      "name": "search_bilibili",
+      "description": "天天的收藏里没有合适的跟练视频时，在 B 站上搜视频。返回 id、标题、时长（分钟）、UP 主、播放量（plays）和简介；结果里什么都有，要你自己按标题、简介判断哪些是能跟着练的。不会显示任何东西给用户。搜到的 id 可以直接用在 show_video_results 里。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "description": "搜索词，把需求和限制都放进去，例如「减脂 跟练 无跳跃」「睡前 拉伸 跟练」"
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "show_video_results",
       "description": "把一组视频以结果卡片的形式显示给天天，点开后进入挑选页勾选。App 会先把 summary 作为一条消息说出来，再放卡片，所以调用这个工具时你自己不要另外说话。调用后本轮结束，挑选完成后你会收到【App 事件】。传 goal_id 表示给已有目标换视频。",
       "parameters": {
@@ -224,13 +244,18 @@
               "all"
             ],
             "description": "rotate：每次练一个，轮换；all：每次全部连着练"
+          },
+          "summary": {
+            "type": "string",
+            "description": "目标详情页顶部的一段描述，1–2 句，不超过 60 字。先用几个字总结天天的需求（比如「燃脂训练，同时保护膝盖」），再说什么时候练、每次练多久、提前 5 分钟提醒，用自然的口语，自己组织语句，不要套死模板。不要写视频的标题或全名（详情页下面会列出视频）：只有 1 个视频就直接说时长，多个视频就说轮换着练或连着练、大概多久。时间用「晚上 8:00」这种说法。例如：「燃脂训练，同时保护膝盖。工作日晚上 8:00 练 35 分钟，开始前 5 分钟提醒你。」"
           }
         },
         "required": [
           "days",
           "time",
           "video_ids",
-          "mode"
+          "mode",
+          "summary"
         ],
         "additionalProperties": false
       }
@@ -240,7 +265,7 @@
     "type": "function",
     "function": {
       "name": "update_goal",
-      "description": "修改已有目标。只传要改的字段。",
+      "description": "修改已有目标。只传要改的字段；改了练习时间、频率、视频或练法时，同时传新的 summary。",
       "parameters": {
         "type": "object",
         "properties": {
@@ -274,6 +299,10 @@
               "rotate",
               "all"
             ]
+          },
+          "summary": {
+            "type": "string",
+            "description": "新的详情页描述，写法同 create_goal 的 summary。改了 days、time、video_ids、mode 中任何一个时必须同时传。"
           }
         },
         "required": [

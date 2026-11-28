@@ -9,6 +9,8 @@
 //         - 当前账号：api.bilibili.com/x/web-interface/nav → mid
 //         - 收藏夹列表：/x/v3/fav/folder/created/list-all?up_mid=
 //         - 收藏夹内容：/x/v3/fav/resource/list?media_id=&pn=&ps=20 → 标题、封面、时长（秒）、UP 主、简介
+//         - 搜视频（收藏里没有合适的时）：/x/web-interface/search/type?search_type=video&keyword=
+//           不用登录，但要先打开一次 www.bilibili.com 拿访客 cookie（buvid3），否则会被拦
 // 【限制】只读，不改动收藏；最多读 maxVideos 个；失效视频跳过。
 // ──────────────────────────────────────────────────────────────
 
@@ -16,6 +18,7 @@ import Foundation
 
 enum Bilibili {
     static let maxVideos = 300
+    private static let desktopUA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Safari/605.1.15"
 
     private static let session: URLSession = {
         let c = URLSessionConfiguration.default
@@ -27,10 +30,11 @@ enum Bilibili {
 
     private static func get(_ url: String) async throws -> [String: Any] {
         var req = URLRequest(url: URL(string: url)!)
-        req.setValue("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1", forHTTPHeaderField: "User-Agent")
+        // 用桌面浏览器的 UA：手机 UA 会被搜索接口拦成一个 HTML 页面
+        req.setValue(desktopUA, forHTTPHeaderField: "User-Agent")
         req.setValue("https://www.bilibili.com", forHTTPHeaderField: "Referer")
         let (data, _) = try await session.data(for: req)
-        guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { throw BiliError("B 站返回的数据看不懂") }
+        guard let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { throw BiliError("B 站这次没返回数据（可能被拦了）") }
         return obj
     }
 
@@ -67,6 +71,40 @@ enum Bilibili {
     static func isLoggedIn() async -> Bool {
         guard let r = try? await get("https://api.bilibili.com/x/web-interface/nav") else { return false }
         return ((r["data"] as? [String: Any])?["isLogin"] as? Bool) == true
+    }
+
+    // MARK: 搜视频
+
+    /// 在 B 站搜视频，返回前 limit 个（去掉广告位）
+    static func search(_ keyword: String, limit: Int = 15) async throws -> [Video] {
+        let hasBuvid = HTTPCookieStorage.shared.cookies(for: URL(string: "https://www.bilibili.com")!)?.contains { $0.name == "buvid3" } ?? false
+        if !hasBuvid {
+            var req = URLRequest(url: URL(string: "https://www.bilibili.com/")!)
+            req.setValue(desktopUA, forHTTPHeaderField: "User-Agent")
+            _ = try? await session.data(for: req)
+        }
+        let kw = keyword.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? keyword
+        let r = try await get("https://api.bilibili.com/x/web-interface/search/type?search_type=video&keyword=\(kw)&page=1")
+        guard (r["code"] as? Int) == 0 else { throw BiliError("B 站搜索暂时用不了") }
+        let items = ((r["data"] as? [String: Any])?["result"] as? [[String: Any]]) ?? []
+        func clean(_ s: String) -> String {
+            s.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
+                .replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&quot;", with: "\"")
+                .replacingOccurrences(of: "&#39;", with: "'").replacingOccurrences(of: "&lt;", with: "<").replacingOccurrences(of: "&gt;", with: ">")
+        }
+        func seconds(_ d: String) -> Int {
+            d.split(separator: ":").compactMap { Int($0) }.reduce(0) { $0 * 60 + $1 }
+        }
+        return items.compactMap { m -> Video? in
+            guard let bvid = m["bvid"] as? String, !bvid.isEmpty, let title = m["title"] as? String else { return nil }
+            let sec = seconds(m["duration"] as? String ?? "")
+            let pic = (m["pic"] as? String).map { $0.hasPrefix("//") ? "https:" + $0 : $0.replacingOccurrences(of: "http://", with: "https://") }
+            return Video(id: bvid, title: clean(title), coverHex: 0xE9E4DC, minutes: max(1, Int((Double(sec) / 60).rounded())),
+                         reasons: [], short: "", url: "https://www.bilibili.com/video/\(bvid)", tags: [],
+                         coverURL: pic, seconds: sec, upper: m["author"] as? String,
+                         intro: (m["description"] as? String).map { String(clean($0).prefix(120)) },
+                         fromSearch: true, plays: m["play"] as? Int)
+        }.prefix(limit).map { $0 }
     }
 
     // MARK: 读收藏

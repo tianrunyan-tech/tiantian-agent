@@ -16,6 +16,12 @@ struct VideoPickerView: View {
     let title: String
     let goalId: String?
     private var videos: [Video] { ids.compactMap(Library.video) }
+    /// 副标题：说清楚视频从哪来（收藏 / B 站搜索 / 都有），只有 1 个时换个说法
+    private var subtitle: String {
+        let searched = videos.filter { $0.fromSearch == true }.count
+        let from = searched == 0 ? "从你的 B 站收藏里挑出" : searched == videos.count ? "在 B 站上帮你找了" : "从收藏和 B 站上帮你找了"
+        return videos.count == 1 ? "\(from) 1 个，觉得合适就加进计划" : "\(from) \(videos.count) 个，选几个想练的"
+    }
     @State private var picked: [String] = []
 
     var body: some View {
@@ -27,7 +33,7 @@ struct VideoPickerView: View {
                 .accessibilityLabel("返回对话")
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.app(28, .bold)).foregroundStyle(T.ink)
-                    Text(videos.count == 1 ? "从你的 B 站收藏里挑出 1 个，觉得合适就加进计划" : "从你的 B 站收藏里挑出 \(videos.count) 个，选几个想练的").font(.app(13)).foregroundStyle(T.muted)
+                    Text(subtitle).font(.app(13)).foregroundStyle(T.muted)
                 }
                 .padding(.leading, 8)
             }

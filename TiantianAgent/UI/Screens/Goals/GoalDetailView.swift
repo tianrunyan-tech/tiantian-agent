@@ -71,10 +71,12 @@ struct GoalDetailView: View {
         }
     }
 
+    /// 模型写的描述优先；旧目标没有就按规则拼（不写视频全名，下面的视频列表会显示）
     private func description(_ g: Goal) -> String {
+        if let s = g.summary, !s.isEmpty { return s }
         let vids = g.videoIds.compactMap(Library.video)
         let head = "\(TimeUtil.daysLabel(g.days))\(TimeUtil.optionTime(g.time)) 练，提前 \(TimeUtil.remindLead) 分钟提醒你，"
-        if vids.count == 1 { return head + "每次练「\(vids[0].title)」，\(vids[0].minutes) 分钟。" }
+        if vids.count == 1 { return head + "每次 \(vids[0].minutes) 分钟。" }
         if g.mode == .all { return head + "每次把 \(vids.count) 个视频连着练完，共约 \(vids.map(\.minutes).reduce(0, +)) 分钟。" }
         let mins = vids.map(\.minutes)
         let range = mins.min() == mins.max() ? "\(mins.min() ?? 0)" : "\(mins.min() ?? 0)–\(mins.max() ?? 0)"

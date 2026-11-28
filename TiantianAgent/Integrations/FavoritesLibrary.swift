@@ -4,6 +4,7 @@
 // 【层】Integrations（外部系统）
 // 【职责】健身视频的数据来源：search_favorites 工具、挑视频页、目标、提醒都从这里取视频。
 // 【来源】连接了 B 站收藏夹 → real（BilibiliFavorites.swift 读到的真实视频，存在 AppState.favVideos）；
+//         收藏里没有合适的 → found（search_bilibili 从 B 站搜来的，存在 AppState.foundVideos）；
 //         没连接 → samples（6 个示例跟练视频，旧目标里的 a–f 也靠它显示）。
 // ──────────────────────────────────────────────────────────────
 
@@ -13,6 +14,14 @@ enum Library {
     /// B 站收藏夹里读到的真实视频和收藏总数（AppStore 启动时、连接后赋值）
     nonisolated(unsafe) static var real: [Video] = []
     nonisolated(unsafe) static var realTotal = 0
+    /// 从 B 站搜索找来的视频
+    nonisolated(unsafe) static var found: [Video] = []
+
+    /// 记下搜到的视频（去重，最多留 100 个）
+    static func remember(_ vids: [Video]) {
+        for v in vids where !found.contains(where: { $0.id == v.id }) { found.append(v) }
+        if found.count > 100 { found.removeFirst(found.count - 100) }
+    }
 
     static var favoritesTotal: Int { real.isEmpty ? 312 : realTotal }
     static var videos: [Video] { real.isEmpty ? samples : real }
@@ -38,15 +47,20 @@ enum Library {
               url: "https://www.xiaohongshu.com", tags: ["拉伸", "放松", "低强度", "睡前"]),
     ]
 
-    static func video(_ id: String) -> Video? { real.first { $0.id == id } ?? samples.first { $0.id == id } }
+    static func video(_ id: String) -> Video? {
+        real.first { $0.id == id } ?? found.first { $0.id == id } ?? samples.first { $0.id == id }
+    }
 
     /// 检索。真实收藏：标题 / 简介命中关键词的排前面，最多给 limit 个，让模型自己挑（标题五花八门，关键词匹配不靠谱）。
     /// 示例数据：标签 / 标题命中任意关键词即返回；没命中就全给
     /// 模型挑视频时写的要点存进真实视频（示例数据自带要点，不改）
     static func setNotes(_ id: String, reasons: [String], short: String?) {
-        guard let i = real.firstIndex(where: { $0.id == id }) else { return }
-        if !reasons.isEmpty { real[i].reasons = reasons }
-        if let short, !short.isEmpty { real[i].short = short }
+        func apply(_ v: inout Video) {
+            if !reasons.isEmpty { v.reasons = reasons }
+            if let short, !short.isEmpty { v.short = short }
+        }
+        if let i = real.firstIndex(where: { $0.id == id }) { apply(&real[i]) }
+        if let i = found.firstIndex(where: { $0.id == id }) { apply(&found[i]) }
     }
 
     static func search(_ query: String, limit: Int = 80) -> [Video] {

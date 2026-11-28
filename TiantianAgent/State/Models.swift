@@ -29,6 +29,9 @@ struct Video: Codable, Identifiable, Hashable {
     var seconds: Int? = nil
     var upper: String? = nil
     var intro: String? = nil
+    /// 从 B 站搜索找来的（不在天天的收藏里），以及播放量
+    var fromSearch: Bool? = nil
+    var plays: Int? = nil
 
     /// 封面角标的时长：有秒数就按真实时长（12:34 / 1:02:03），否则按分钟
     var durationText: String {
@@ -56,6 +59,8 @@ struct Goal: Codable, Identifiable, Equatable {
     var mode: TrainMode
     var createdAt: String // yyyy-MM-dd
     var startDate: String
+    /// 目标详情页的一段描述，由模型在建 / 改目标时写：总结天天的需求 + 什么时候练、每次多久、提前提醒（不写视频全名）
+    var summary: String? = nil
 }
 
 struct DayRecord: Codable, Equatable {
@@ -176,6 +181,8 @@ struct AppState: Codable, Equatable {
     /// 连接后从 B 站收藏夹读到的视频，以及收藏总数
     var favVideos: [Video] = []
     var favTotal = 0
+    /// 收藏里没有合适的时，从 B 站搜来的视频（挑过的视频要能一直找到）
+    var foundVideos: [Video] = []
 
     static let greeting = "嗨～我是你的个人助理，最近有什么想做的事？我来帮你～"
 }
@@ -203,6 +210,7 @@ extension AppState {
         s.remotePosts = get(.remotePosts, s.remotePosts)
         s.favVideos = get(.favVideos, s.favVideos)
         s.favTotal = get(.favTotal, s.favTotal)
+        s.foundVideos = get(.foundVideos, s.foundVideos)
         self = s
     }
 }

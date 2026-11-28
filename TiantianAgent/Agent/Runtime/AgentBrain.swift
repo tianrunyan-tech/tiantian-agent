@@ -102,6 +102,7 @@ final class AgentBrain {
             if calls.isEmpty { return }
 
             actions.endTurnRequested = false
+            var endedByCard = false
             for call in calls {
                 let name = call["function"]?["name"]?.string ?? ""
                 let argsText = call["function"]?["arguments"]?.string ?? "{}"
@@ -112,9 +113,11 @@ final class AgentBrain {
                     "tool_call_id": call["id"] ?? .null,
                     "content": .string(isError ? "错误：\(out)" : out),
                 ]))
+                if ToolDefs.endsTurn.contains(name), !isError { endedByCard = true }
             }
             // 放出了终结类卡片，或工具临时要求结束 → 本轮结束，不再请求模型（否则模型常会在后面再补一句话）
-            if endsTurn || actions.endTurnRequested { return }
+            // 终结类工具报错了（比如挑的视频不够、要先搜）就不结束，让模型按报错继续
+            if endedByCard || actions.endTurnRequested { return }
         }
     }
 }

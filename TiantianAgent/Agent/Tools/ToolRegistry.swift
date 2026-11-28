@@ -62,10 +62,34 @@ extension AgentActions {
                 return d
             }]
 
+        case "search_bilibili":
+            let q = input["query"]?.string ?? ""
+            guard !q.isEmpty else { throw ToolError(message: "query 为空") }
+            lastBiliSearch = Date()   // 搜失败也算搜过：不再要求先搜，避免一直重试
+            let vids: [Video]
+            do { vids = try await Bilibili.search(q) } catch {
+                throw ToolError(message: "B 站搜索这次没成功（\(error.localizedDescription)），不要再重试，就用收藏里合适的视频继续")
+            }
+            Library.remember(vids)
+            store.state.foundVideos = Library.found
+            store.log("在 B 站搜了「\(q)」，找到 \(vids.count) 个视频")
+            return ["returned": vids.count, "videos": vids.map { v -> [String: Any] in
+                var d: [String: Any] = ["id": v.id, "title": v.title, "minutes": v.minutes]
+                if let u = v.upper { d["up"] = u }
+                if let p = v.plays { d["plays"] = p }
+                if let i = v.intro, !i.isEmpty, i != v.title { d["intro"] = i }
+                return d
+            }]
+
         case "show_video_results":
             let ids = (input["video_ids"]?.stringArray ?? []).filter { Library.video($0) != nil }
             guard !ids.isEmpty else { throw ToolError(message: "video_ids 为空或无效") }
             let goalId = input["goal_id"]?.string
+            // 新挑视频时，收藏里合适的不到 3 个：先去 B 站搜过，搜了还不够才只给这几个
+            if goalId == nil, ids.count < 3, !ids.contains(where: { Library.video($0)?.fromSearch == true }),
+               lastBiliSearch.map({ Date().timeIntervalSince($0) > 600 }) ?? true {
+                throw ToolError(message: "收藏里合适的不到 3 个：先用 search_bilibili 在 B 站搜一下（搜索词带上需求和限制），和收藏里合适的一起凑够 3–5 个；搜了也没有合适的，再只放这几个。")
+            }
             if let goalId, store.goal(goalId) == nil { throw ToolError(message: "找不到目标 \(goalId)") }
             // 模型给每个视频写的要点（真实收藏没有现成的特点），存进视频，挑选页和提醒里用
             for n in input["notes"]?.array ?? [] {
@@ -73,6 +97,7 @@ extension AgentActions {
                 Library.setNotes(vid, reasons: (n["points"]?.stringArray ?? []).map { Self.tidy($0).replacingOccurrences(of: #"\s*·\s*"#, with: " · ", options: .regularExpression) }, short: n["short"]?.string.map(Self.tidy))
             }
             if !Library.real.isEmpty { store.state.favVideos = Library.real }
+            if !Library.found.isEmpty { store.state.foundVideos = Library.found }
             if let summary = input["summary"]?.string { say(summary) }
             showResults(ids, title: input["title"]?.string ?? "燃脂跟练", goalId: goalId)
             return ["ok": true, "note": waitHint]
@@ -100,7 +125,8 @@ extension AgentActions {
                                    time: input["time"]?.string ?? "", videoIds: input["video_ids"]?.stringArray ?? [],
                                    // 2 个及以下视频不问「怎么练」，固定每次一个轮着来
                                    mode: (input["video_ids"]?.stringArray?.count ?? 0) <= 2 ? .rotate
-                                       : TrainMode(rawValue: input["mode"]?.string ?? "") ?? .rotate)
+                                       : TrainMode(rawValue: input["mode"]?.string ?? "") ?? .rotate,
+                                   summary: input["summary"]?.string)
             // 定稿的确认语：从哪天开始、哪几天、几点练、提前几分钟叫
             let (h, _) = TimeUtil.split(g.time)
             let start = TimeUtil.relativeDay(TimeUtil.date(g.startDate))
@@ -111,8 +137,14 @@ extension AgentActions {
 
         case "update_goal":
             guard let id = input["goal_id"]?.string else { throw ToolError(message: "缺少 goal_id") }
+            // 改了时间、频率、视频或练法，详情页描述也要跟着改，不然会对不上
+            let changesPlan = ["days", "time", "video_ids", "mode"].contains { input[$0] != nil }
+            if changesPlan, (input["summary"]?.string ?? "").isEmpty {
+                throw ToolError(message: "改了 days / time / video_ids / mode 时，要同时传新的 summary（目标详情页的描述）")
+            }
             let g = try updateGoal(id, title: input["title"]?.string, days: input["days"]?.intArray, time: input["time"]?.string,
-                                   videoIds: input["video_ids"]?.stringArray, mode: input["mode"]?.string.flatMap(TrainMode.init))
+                                   videoIds: input["video_ids"]?.stringArray, mode: input["mode"]?.string.flatMap(TrainMode.init),
+                                   summary: input["summary"]?.string)
             return ["ok": true, "goal_id": g.id, "title": g.title, "days": g.days, "time": g.time, "video_ids": g.videoIds, "mode": g.mode.rawValue]
 
         case "delete_goal":

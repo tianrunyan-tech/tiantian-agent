@@ -15,14 +15,14 @@ extension AgentActions {
         "\(TimeUtil.daysLabel(days))\(TimeUtil.period(TimeUtil.split(time).h))燃脂训练"
     }
 
-    func createGoal(title: String?, days: [Int], time: String, videoIds: [String], mode: TrainMode) throws -> Goal {
+    func createGoal(title: String?, days: [Int], time: String, videoIds: [String], mode: TrainMode, summary: String? = nil) throws -> Goal {
         try validate(days: days, time: time, videoIds: videoIds)
         let now = Date()
         let start = TimeUtil.nextScheduled(days, from: TimeUtil.addDays(now, 1))
         let g = Goal(id: "g" + String(UUID().uuidString.prefix(6)).lowercased(), section: .goals, kind: .fitness,
                      title: (title?.isEmpty == false ? title! : Self.defaultTitle(days: days, time: time)),
                      subtitle: nil, days: days.sorted(), time: time, videoIds: videoIds, mode: mode,
-                     createdAt: TimeUtil.key(now), startDate: TimeUtil.key(start))
+                     createdAt: TimeUtil.key(now), startDate: TimeUtil.key(start), summary: summary.map(Self.tidy))
         store.state.goals.append(g)
         store.log("建了目标「\(g.title)」：\(TimeUtil.daysLabel(g.days)) \(g.time)，视频 \(g.videoIds.joined(separator: ","))")
         ReminderService.shared.requestPermissionIfNeeded()
@@ -30,7 +30,7 @@ extension AgentActions {
         return g
     }
 
-    func updateGoal(_ id: String, title: String? = nil, days: [Int]? = nil, time: String? = nil, videoIds: [String]? = nil, mode: TrainMode? = nil) throws -> Goal {
+    func updateGoal(_ id: String, title: String? = nil, days: [Int]? = nil, time: String? = nil, videoIds: [String]? = nil, mode: TrainMode? = nil, summary: String? = nil) throws -> Goal {
         guard let i = store.state.goals.firstIndex(where: { $0.id == id }) else { throw ToolError(message: "找不到目标 \(id)") }
         var g = store.state.goals[i]
         try validate(days: days ?? g.days, time: time ?? g.time, videoIds: videoIds ?? g.videoIds)
@@ -39,6 +39,7 @@ extension AgentActions {
         if let time { g.time = time }
         if let videoIds { g.videoIds = videoIds }
         if let mode { g.mode = mode }
+        if let summary, !summary.isEmpty { g.summary = Self.tidy(summary) }
         if let title, !title.isEmpty { g.title = title } else if autoTitle { g.title = Self.defaultTitle(days: g.days, time: g.time) }
         store.state.goals[i] = g
         store.log("改了目标「\(g.title)」：\(TimeUtil.daysLabel(g.days)) \(g.time)，视频 \(g.videoIds.joined(separator: ","))")
