@@ -55,8 +55,12 @@ struct ChatView: View {
                 }
                 .onChange(of: store.typing) { _, _ in if following { scrollDown(proxy) } }
                 .onChange(of: store.state.records) { _, _ in if following { scrollDown(proxy) } }
-                // LazyVStack 的高度一开始是估算的，第一次滚到底可能滚过头露出空白；等布局稳定后再滚一次
-                .onAppear { proxy.scrollTo("bottom", anchor: .bottom); scrollDown(proxy) }
+                // 初次进入靠 defaultScrollAnchor(.bottom) 停在底部。
+                // 不要在 onAppear 里立刻 scrollTo：冷启动时 LazyVStack 还没量完高度，立刻滚会停在空白处、消息整块不显示。
+                // 等布局稳定后再轻轻对齐一次。
+                .onAppear {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { proxy.scrollTo("bottom", anchor: .bottom) }
+                }
                 // 键盘弹起后仍停在最新消息
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in
                     if following { scrollDown(proxy) }

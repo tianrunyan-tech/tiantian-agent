@@ -99,6 +99,6 @@ final class AgentController: ObservableObject {
         store.path = []
         store.tab = .chat
         let title = store.tracking(id)?.title ?? ""
-        Task { await brain.onModifyRequested(event: "用户在「\(title)」(tracking_id=\(id)) 的跟进详情页点了「修改计划」。问问 TA 想改条件还是检查时间。") }
+        Task { await brain.onModifyRequested(event: "用户在「\(title)」(tracking_id=\(id)) 的跟进详情页点了「修改计划」。只用一句话问 TA 想改什么（用 ask_options 给「改筛选条件」「改检查时间」），不要主动提建议。") }
     }
 }

@@ -108,7 +108,11 @@ extension AgentActions {
             guard let id = input["goal_id"]?.string, let goal = store.goal(id) else { throw ToolError(message: "找不到目标") }
             // 敏感操作：App 弹窗确认，不靠模型自觉（仿 Muse 的审批卡）
             let ok = await store.requestApproval(title: "删除「\(goal.title)」？", message: "删除后不再提醒，打卡记录也会一起清掉。", confirm: "删除")
-            guard ok else { return ["ok": false, "note": "天天在确认弹窗里取消了删除，目标保留。"] }
+            guard ok else {
+                say("好～那先留着。")
+                endTurnRequested = true
+                return ["ok": false, "note": "天天在确认弹窗里取消了删除，目标保留，已经回复过了。"]
+            }
             let g = try deleteGoal(id)
             return ["ok": true, "deleted": g.title]
 
@@ -176,12 +180,17 @@ extension AgentActions {
             let t = try updateTracking(id, title: input["title"]?.string, role: input["role"]?.string,
                                        jobTypes: input["job_types"]?.stringArray, cities: input["cities"]?.stringArray,
                                        directions: input["directions"]?.stringArray, checkTimes: input["check_times"]?.stringArray)
-            return ["ok": true, "tracking_id": t.id, "conditions": Self.conditions(t), "check_times": t.checkTimes]
+            return ["ok": true, "tracking_id": t.id, "conditions": Self.conditions(t), "check_times": t.checkTimes,
+                    "check_times_spoken": TimeUtil.spokenList(t.checkTimes)]
 
         case "delete_job_tracking":
             guard let id = input["tracking_id"]?.string, let t = store.tracking(id) else { throw ToolError(message: "找不到跟进") }
             let ok = await store.requestApproval(title: "删除「\(t.title)」？", message: "删除后不再帮你看新的招聘帖，待投递和已投递的记录也会一起清掉。", confirm: "删除")
-            guard ok else { return ["ok": false, "note": "天天在确认弹窗里取消了删除，跟进保留。"] }
+            guard ok else {
+                say("好～那先留着。")
+                endTurnRequested = true
+                return ["ok": false, "note": "天天在确认弹窗里取消了删除，跟进保留，已经回复过了。"]
+            }
             let d = try deleteTracking(id)
             return ["ok": true, "deleted": d.title]
 

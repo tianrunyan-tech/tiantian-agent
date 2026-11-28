@@ -18,6 +18,9 @@ final class AgentActions {
     let store: AppStore
     init(store: AppStore) { self.store = store }
 
+    /// 工具执行时临时决定「这一轮到此为止」（比如天天在弹窗里取消了删除，工具已经回了一句定稿）
+    var endTurnRequested = false
+
     /// 工具执行失败时抛出，message 会作为 tool 结果回传给模型（is_error）
     struct ToolError: Error { let message: String }
 }
