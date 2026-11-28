@@ -20,6 +20,9 @@ struct JobTracking: Codable, Identifiable, Equatable {
     var cities: [String]            // 空 = 不限
     var directions: [String]        // AIGC / Agent / 大模型平台……，空 = 不限
     var companyPref: String? = nil  // 公司偏好，天天的原意：「优先大厂」「只看字节、腾讯」「不看外包」；空 = 不限
+    /// 建跟进时「先找最近几天的」：找岗位要几分钟，到 backfillDueAt 由 JobMonitor 找完再发消息
+    var backfillDays: Int? = nil
+    var backfillDueAt: Date? = nil
     var checkTimes: [String]        // ["09:00", "21:00"]
     var createdAt: Date
     var lastCheckAt: Date

@@ -14,15 +14,39 @@
 import Foundation
 import SwiftUI
 
+/// 找工作的时间参数
+enum JobMonitorTiming {
+    /// 建跟进后「先找最近两周的」要多久找完（真实抓取小红书大约要几分钟）
+    static let backfillDelay: TimeInterval = 5 * 60
+}
+
 extension AgentController {
 
     // MARK: 定时检查
 
     func tickJobs(now: Date = Date()) {
+        finishBackfills(now: now)
         for t in store.state.trackings {
             guard let due = lastScheduledCheck(t, before: now), due > t.lastCheckAt else { continue }
             if let i = store.state.trackings.firstIndex(where: { $0.id == t.id }) { store.state.trackings[i].lastCheckAt = now }
             runCheck(t, now: now)
+        }
+    }
+
+    /// 建跟进时登记的「先找最近几天的」：到点了就找，找完发一句 + 跟进卡
+    private func finishBackfills(now: Date) {
+        guard !store.agentBusy else { return }   // 别插进正在进行的对话中间
+        for t in store.state.trackings {
+            guard let due = t.backfillDueAt, due <= now, let days = t.backfillDays,
+                  let i = store.state.trackings.firstIndex(where: { $0.id == t.id }) else { continue }
+            store.state.trackings[i].backfillDueAt = nil
+            store.state.trackings[i].backfillDays = nil
+            let n = actions.backfillJobs(t.id, days: days)
+            let reply = n > 0
+                ? "已经帮你找好了最近\(AgentActions.daysText(days))新发布的岗位，我整理到跟进表里，可以点击查看和投递。"
+                : "最近\(AgentActions.daysText(days))还没有符合条件的岗位，有新发布的我第一时间告诉你。"
+            store.push(.text(role: .agent, text: reply), .tracking(trackingId: t.id))
+            store.recordAppTurn(event: "「\(t.title)」最近\(AgentActions.daysText(days))的岗位找完了，放进待投递 \(n) 个", reply: reply)
         }
     }
 

@@ -166,15 +166,10 @@ extension AgentActions {
             let check = "从今天起，我会每天在**\(TimeUtil.clockList(t.checkTimes))** 检查一次，有新岗位符合条件就告诉你。"
             let wrap = "岗位追踪已经设好了。点下方卡片，或到「目标」页，都能查看进展和岗位。想调整筛选条件或更新时间，随时跟我说～"
             store.push(.text(role: .agent, text: [summary, first + check, wrap].joined(separator: "\n\n")))
-            // 先找最近几天的：找的时候显示「正在输入」，找完再说一句，跟进卡放在这句下面
-            if days > 0 {
-                store.typing = true
-                try? await Task.sleep(nanoseconds: 1_500_000_000)
-                let n = backfillJobs(t.id, days: days)
-                store.typing = false
-                say(n > 0
-                    ? "已经帮你找好了最近\(Self.daysText(days))新发布的岗位，我整理到跟进表里，可以点击查看和投递。"
-                    : "最近\(Self.daysText(days))还没有符合条件的岗位，有新发布的我第一时间告诉你。")
+            // 先找最近几天的：真实查找要几分钟，这里只登记，JobMonitor 到点找完再单独发「已经帮你找好了…」+ 跟进卡
+            if days > 0, let i = store.state.trackings.firstIndex(where: { $0.id == t.id }) {
+                store.state.trackings[i].backfillDays = days
+                store.state.trackings[i].backfillDueAt = Date().addingTimeInterval(JobMonitorTiming.backfillDelay)
             }
             showTrackingCard(t.id)
             return ["ok": true, "tracking_id": t.id, "note": "确认语和跟进卡已显示。本轮到此结束：不要再输出任何文字。"]

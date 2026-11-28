@@ -59,6 +59,9 @@ enum ContextBuilder {
             var line = "- [找工作] tracking_id=\(t.id)「\(t.title)」条件：\(AgentActions.conditions(t))；每天 \(t.checkTimes.joined(separator: "、")) 检查；待投递 \(pending) 个，已投递 \(applied) 个，不合适 \(rejected.count) 个"
             let reasons = rejected.compactMap(\.rejectReason)
             if !reasons.isEmpty { line += "；不合适的原因：" + reasons.joined(separator: "；") }
+            if let due = t.backfillDueAt {
+                line += "\n  最近\(AgentActions.daysText(t.backfillDays ?? 14))的岗位正在找，预计 \(TimeUtil.hhmm(due)) 左右找好，找好后 App 会自动告诉天天"
+            }
             // 最近标为不合适、还没说原因的岗位（等天天说原因时用 record_job_feedback）
             if let waiting = rejected.filter({ $0.rejectReason == nil }).max(by: { ($0.statusAt ?? .distantPast) < ($1.statusAt ?? .distantPast) }),
                let p = JobLibrary.post(waiting.id) {
