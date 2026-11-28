@@ -114,15 +114,10 @@ extension AgentController {
         store.recordAppTurn(event: "天天把岗位 post_id=\(postId) 标为不合适", reply: reply)
     }
 
-    // MARK: 岗位详情页上的按钮（不在对话里留消息，只给顶部提示）
+    // MARK: 岗位详情页上的按钮（不在对话里留消息，也不弹提示：页面上的状态条已经说明了）
 
     func setLeadFromPage(_ postId: String, _ status: JobStatus) {
         withAnimation(.easeOut(duration: 0.2)) { actions.setLeadStatus(postId, status) }
-        switch status {
-        case .applied: store.showToast("已移到「已投递」")
-        case .rejected: break   // 页面上的「已标记为不合适」状态条已经说明了，不再弹提示
-        case .pending: store.showToast("已移回「待投递」")
-        }
     }
 }
 
