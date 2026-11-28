@@ -73,7 +73,12 @@ struct RootView: View {
         .onChange(of: phase) { _, p in
             if p == .active { agent.tick(); MemoryUpkeep.runIfDue(store: store) }
         }
-        .onAppear { agent.tick(); MemoryUpkeep.runIfDue(store: store) }
+        .onAppear {
+            agent.tick(); MemoryUpkeep.runIfDue(store: store)
+            #if DEBUG
+            DebugScript.runIfPresent(store: store, agent: agent)
+            #endif
+        }
         // 敏感操作确认（删除目标等）
         .alert(store.approval?.title ?? "", isPresented: Binding(get: { store.approval != nil }, set: { if !$0 { resolveApproval(false) } }),
                presenting: store.approval) { a in
