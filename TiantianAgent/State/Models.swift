@@ -9,20 +9,32 @@
 
 import Foundation
 
-// MARK: - 视频（来自小红书收藏）
+// MARK: - 视频（来自 B 站收藏夹；没连接前是示例数据）
 
 struct Video: Codable, Identifiable, Hashable {
     let id: String
     let title: String
-    /// 占位封面色；接入真实数据后换成封面图 URL
+    /// 占位封面色（封面图加载出来之前 / 示例数据用）
     let coverHex: UInt32
     let minutes: Int
-    let reasons: [String]
+    /// 挑选页每个视频下面的 2–3 条要点。真实视频由模型在 show_video_results 时按标题、简介写
+    var reasons: [String]
     /// 提醒文案里用的一句特点，比如「全程站立不用跳」
-    let short: String
+    var short: String
     let url: String
-    /// 供检索用的标签
+    /// 供检索用的标签（示例数据用）
     let tags: [String]
+    /// 以下是 B 站真实视频才有的
+    var coverURL: String? = nil
+    var seconds: Int? = nil
+    var upper: String? = nil
+    var intro: String? = nil
+
+    /// 封面角标的时长：有秒数就按真实时长（12:34 / 1:02:03），否则按分钟
+    var durationText: String {
+        guard let s = seconds, s > 0 else { return fmtDuration(minutes) }
+        return s >= 3600 ? String(format: "%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) : String(format: "%02d:%02d", s / 60, s % 60)
+    }
 }
 
 // MARK: - 目标
@@ -66,7 +78,8 @@ struct DayRecord: Codable, Equatable {
 // MARK: - 对话消息（UI 层）
 
 enum Role: String, Codable { case agent, user }
-enum ConnectState: String, Codable { case idle, connecting, done }
+/// 连接卡：idle 一键连接 → qr 显示二维码 → scanned 已扫码待确认 → connecting 读收藏中 → done
+enum ConnectState: String, Codable { case idle, qr, scanned, connecting, done }
 
 /// 选项的用途（旧数据兼容用，Agent 只看用户点了哪句话）
 enum OptionPurpose: String, Codable { case frequency, mode, time, modify, free }
@@ -160,6 +173,9 @@ struct AppState: Codable, Equatable {
     var leads: [String: JobLead] = [:]
     /// 搜索服务从小红书找到的真实岗位（key = note_id）
     var remotePosts: [String: JobPost] = [:]
+    /// 连接后从 B 站收藏夹读到的视频，以及收藏总数
+    var favVideos: [Video] = []
+    var favTotal = 0
 
     static let greeting = "嗨～我是你的个人助理，最近有什么想做的事？我来帮你～"
 }
@@ -185,6 +201,8 @@ extension AppState {
         s.trackings = get(.trackings, s.trackings)
         s.leads = get(.leads, s.leads)
         s.remotePosts = get(.remotePosts, s.remotePosts)
+        s.favVideos = get(.favVideos, s.favVideos)
+        s.favTotal = get(.favTotal, s.favTotal)
         self = s
     }
 }

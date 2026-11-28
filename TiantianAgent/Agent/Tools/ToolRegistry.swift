@@ -50,11 +50,16 @@ extension AgentActions {
             return ["ok": true, "note": waitHint]
 
         case "search_favorites":
-            guard store.state.connected else { throw ToolError(message: "小红书收藏夹还没连接") }
+            guard store.state.connected else { throw ToolError(message: "B 站收藏夹还没连接") }
             let q = input["query"]?.string ?? ""
             let vids = Library.search(q)
-            return ["total_favorites": Library.favoritesTotal, "matched": vids.count, "videos": vids.map {
-                ["id": $0.id, "title": $0.title, "minutes": $0.minutes, "features": $0.reasons, "tags": $0.tags] as [String: Any]
+            return ["total_favorites": Library.favoritesTotal, "returned": vids.count, "videos": vids.map { v -> [String: Any] in
+                var d: [String: Any] = ["id": v.id, "title": v.title, "minutes": v.minutes]
+                if !v.reasons.isEmpty { d["features"] = v.reasons }
+                if !v.tags.isEmpty { d["tags"] = v.tags }
+                if let u = v.upper { d["up"] = u }
+                if let i = v.intro, !i.isEmpty { d["intro"] = i }
+                return d
             }]
 
         case "show_video_results":
@@ -62,6 +67,12 @@ extension AgentActions {
             guard !ids.isEmpty else { throw ToolError(message: "video_ids 为空或无效") }
             let goalId = input["goal_id"]?.string
             if let goalId, store.goal(goalId) == nil { throw ToolError(message: "找不到目标 \(goalId)") }
+            // 模型给每个视频写的要点（真实收藏没有现成的特点），存进视频，挑选页和提醒里用
+            for n in input["notes"]?.array ?? [] {
+                guard let vid = n["id"]?.string else { continue }
+                Library.setNotes(vid, reasons: (n["points"]?.stringArray ?? []).map(Self.tidy), short: n["short"]?.string.map(Self.tidy))
+            }
+            if !Library.real.isEmpty { store.state.favVideos = Library.real }
             if let summary = input["summary"]?.string { say(summary) }
             showResults(ids, title: input["title"]?.string ?? "燃脂跟练", goalId: goalId)
             return ["ok": true, "note": waitHint]

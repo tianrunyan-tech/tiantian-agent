@@ -96,7 +96,18 @@ struct Cover: View {
     var body: some View {
         RoundedRectangle(cornerRadius: 14, style: .continuous)
             .fill(Color(hex: video.coverHex))
-            .overlay { Image(systemName: "play.fill").font(.system(size: playSize)).foregroundStyle(T.ink) }
+            .overlay {
+                // 真实视频有封面图：铺满裁切；加载出来之前是底色
+                if let s = video.coverURL, let u = URL(string: s) {
+                    AsyncImage(url: u) { img in img.resizable().scaledToFill() } placeholder: { Color.clear }
+                }
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay {
+                Image(systemName: "play.fill").font(.system(size: playSize))
+                    .foregroundStyle(video.coverURL == nil ? T.ink : .white)
+                    .shadow(color: .black.opacity(video.coverURL == nil ? 0 : 0.35), radius: 3)
+            }
             .overlay(alignment: .topLeading) {
                 if let hint { Text(hint).font(.app(11)).foregroundStyle(T.ink2).padding(.leading, 10).padding(.top, 9) }
             }

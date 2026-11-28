@@ -27,7 +27,7 @@ struct VideoPickerView: View {
                 .accessibilityLabel("返回对话")
                 VStack(alignment: .leading, spacing: 4) {
                     Text(title).font(.app(28, .bold)).foregroundStyle(T.ink)
-                    Text("从你的小红书收藏里挑出 \(videos.count) 个，选几个想练的").font(.app(13)).foregroundStyle(T.muted)
+                    Text("从你的 B 站收藏里挑出 \(videos.count) 个，选几个想练的").font(.app(13)).foregroundStyle(T.muted)
                 }
                 .padding(.leading, 8)
             }
@@ -67,9 +67,9 @@ struct VideoPickerView: View {
     private func row(_ v: Video) -> some View {
         let on = picked.contains(v.id)
         return HStack(alignment: .top, spacing: 14) {
-            // 播放：现在跳到小红书原视频，之后可以改成在这里直接展开播放
+            // 播放：跳到 B 站原视频，之后可以改成在这里直接展开播放
             Button { if let u = URL(string: v.url) { openURL(u) } } label: {
-                Cover(video: v, badge: fmtDuration(v.minutes), hint: "封面", playSize: 20).frame(width: 92, height: 122)
+                Cover(video: v, badge: v.durationText, hint: v.coverURL == nil ? "封面" : nil, playSize: 20).frame(width: 92, height: 122)
             }
             .buttonStyle(PressableStyle())
             .accessibilityLabel("播放「\(v.title)」")

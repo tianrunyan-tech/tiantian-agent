@@ -10,6 +10,7 @@
 // ──────────────────────────────────────────────────────────────
 
 import SwiftUI
+import CoreImage.CIFilterBuiltins
 import UIKit
 
 // MARK: - 成组规则
@@ -215,7 +216,7 @@ private struct CenterLine: View {
                 Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).foregroundStyle(T.primary)
                 Text(t).font(.app(12)).foregroundStyle(T.muted)
             }
-        // 系统问题（连不上模型等）：和「已连接小红书收藏夹」一样是一行小提示，不用虚线框（虚线框只给选项）
+        // 系统问题（连不上模型等）：和「已连接 B 站收藏夹」一样是一行小提示，不用虚线框（虚线框只给选项）
         case .error(let t):
             HStack(spacing: 6) {
                 Image(systemName: "exclamationmark.circle").font(.system(size: 11, weight: .semibold)).foregroundStyle(T.muted)
@@ -244,7 +245,7 @@ private struct TypingBubble: View {
 
 // MARK: - 连接卡（248）
 
-/// 小红书图标：优先用 Assets 里的「XHSLogo」，没有就画一个近似的
+/// 小红书图标：优先用 Assets 里的「XHSLogo」，没有就画一个近似的（找工作那边用）
 struct XHSLogo: View {
     var size: CGFloat = 44
     var body: some View {
@@ -264,6 +265,24 @@ struct XHSLogo: View {
     }
 }
 
+/// B 站图标：优先用 Assets 里的「BiliLogo」，没有就画一个简单的
+struct BiliLogo: View {
+    var size: CGFloat = 44
+    var body: some View {
+        if UIImage(named: "BiliLogo") != nil {
+            Image("BiliLogo").resizable().scaledToFill().frame(width: size, height: size)
+                .clipShape(RoundedRectangle(cornerRadius: size * 0.27, style: .continuous))
+        } else {
+            RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
+                .fill(Color(hex: 0x00A1D6))
+                .frame(width: size, height: size)
+                .overlay { Text("B站").font(.app(size * 0.32, .black)).foregroundStyle(.white) }
+                .accessibilityLabel("B 站")
+        }
+    }
+}
+
+/// 连接卡：一键连接 → 显示二维码（用 B 站 App 扫）→ 手机上确认 → 读收藏 → 已连接
 private struct ConnectCard: View {
     @EnvironmentObject var agent: AgentController
     let id: String
@@ -273,8 +292,18 @@ private struct ConnectCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(spacing: 12) {
-                XHSLogo()
-                Text("小红书收藏夹").font(.app(16, .semibold)).foregroundStyle(T.ink)
+                BiliLogo()
+                Text("B 站收藏夹").font(.app(16, .semibold)).foregroundStyle(T.ink)
+            }
+            if state == .qr || state == .scanned, let qr = agent.connectQR {
+                VStack(spacing: 10) {
+                    QRCodeImage(text: qr).frame(width: 168, height: 168)
+                        .opacity(state == .scanned ? 0.25 : 1)
+                        .overlay { if state == .scanned { Image(systemName: "checkmark.circle.fill").font(.system(size: 36)).foregroundStyle(T.primary) } }
+                    Text(state == .scanned ? "已扫码，在手机上点一下确认" : "打开 B 站 App 扫一扫")
+                        .font(.app(13)).foregroundStyle(T.muted)
+                }
+                .frame(maxWidth: .infinity)
             }
             Group {
                 switch state {
@@ -284,8 +313,10 @@ private struct ConnectCard: View {
                             .frame(maxWidth: .infinity, minHeight: 46).background(T.bg, in: Capsule())
                     }
                     .buttonStyle(PressableStyle())
+                case .qr, .scanned:
+                    EmptyView()
                 case .connecting:
-                    HStack(spacing: 8) { ProgressView().controlSize(.small); Text("连接中…").font(.app(15, .semibold)) }
+                    HStack(spacing: 8) { ProgressView().controlSize(.small); Text("正在读收藏…").font(.app(15, .semibold)) }
                         .foregroundStyle(T.muted).frame(maxWidth: .infinity, minHeight: 46).background(T.bg, in: Capsule())
                 case .done:
                     HStack(spacing: 6) { Image(systemName: "checkmark").font(.system(size: 13, weight: .bold)); Text("已连接").font(.app(15, .semibold)) }
@@ -296,6 +327,26 @@ private struct ConnectCard: View {
         .padding(16)
         .frame(width: 248, alignment: .leading)
         .bubble(T.surface, corners)
+    }
+}
+
+/// 把一段文字画成二维码
+struct QRCodeImage: View {
+    let text: String
+    var body: some View {
+        if let img = Self.make(text) {
+            Image(uiImage: img).interpolation(.none).resizable().scaledToFit()
+        } else {
+            Color.clear
+        }
+    }
+    static func make(_ text: String) -> UIImage? {
+        let f = CIFilter.qrCodeGenerator()
+        f.message = Data(text.utf8)
+        f.correctionLevel = "M"
+        guard let out = f.outputImage?.transformed(by: CGAffineTransform(scaleX: 8, y: 8)),
+              let cg = CIContext().createCGImage(out, from: out.extent) else { return nil }
+        return UIImage(cgImage: cg)
     }
 }
 
@@ -317,7 +368,7 @@ private struct ResultsCard: View {
         Button { store.path.append(.videos(ids: ids, title: title, goalId: goalId)) } label: {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
-                    ForEach(shown) { v in Cover(video: v, badge: fmtDuration(v.minutes)).frame(height: 104) }
+                    ForEach(shown) { v in Cover(video: v, badge: v.durationText).frame(height: 104) }
                     if more > 0 {
                         RoundedRectangle(cornerRadius: 14, style: .continuous).fill(T.bg).frame(height: 104)
                             .overlay { Text("+\(more)").font(.app(15, .semibold)).foregroundStyle(T.muted) }
@@ -543,7 +594,7 @@ private struct ReminderVideos: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Button { if let u = URL(string: v.url) { openURL(u) } } label: {
                                 VStack(alignment: .leading, spacing: 8) {
-                                    Cover(video: v, badge: n > 1 ? "\(i + 1)/\(n)" : fmtDuration(v.minutes), badgeLeading: true, hint: "视频封面", playSize: 22)
+                                    Cover(video: v, badge: n > 1 ? "\(i + 1)/\(n)" : v.durationText, badgeLeading: true, hint: v.coverURL == nil ? "视频封面" : nil, playSize: 22)
                                         .aspectRatio(3 / 4, contentMode: .fit)
                                     Text(v.title).appText(13, .semibold, lineHeight: 1.45).foregroundStyle(T.ink)
                                         .lineLimit(2, reservesSpace: true).padding(.horizontal, 6)

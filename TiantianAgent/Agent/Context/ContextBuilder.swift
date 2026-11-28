@@ -115,7 +115,7 @@ enum ContextBuilder {
         return """
         <context>
         现在：\(TimeUtil.key(now)) \(TimeUtil.weekdayName(now)) \(TimeUtil.hhmm(now))
-        小红书收藏夹：\(s.connected ? "已连接（共 \(Library.favoritesTotal) 条收藏）" : "未连接")
+        B 站收藏夹：\(s.connected ? "已连接（共 \(Library.favoritesTotal) 条收藏）" : "未连接")
         目标：
         \(goalsText)
         求职跟进：

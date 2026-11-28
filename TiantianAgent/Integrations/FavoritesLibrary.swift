@@ -1,19 +1,23 @@
 // ──────────────────────────────────────────────────────────────
-// Integrations/XiaohongshuLibrary.swift
+// Integrations/FavoritesLibrary.swift
 //
 // 【层】Integrations（外部系统）
-// 【职责】小红书收藏夹的数据来源。
-// 【现状】目前是模拟数据（6 个跟练视频，312 条收藏）。
-// 【TODO】接入真实的小红书授权和收藏夹读取后，替换这里；
-//         search_favorites 工具和挑视频页都从这里取数据，接口保持不变即可。
+// 【职责】健身视频的数据来源：search_favorites 工具、挑视频页、目标、提醒都从这里取视频。
+// 【来源】连接了 B 站收藏夹 → real（BilibiliFavorites.swift 读到的真实视频，存在 AppState.favVideos）；
+//         没连接 → samples（6 个示例跟练视频，旧目标里的 a–f 也靠它显示）。
 // ──────────────────────────────────────────────────────────────
 
 import Foundation
 
 enum Library {
-    static let favoritesTotal = 312
+    /// B 站收藏夹里读到的真实视频和收藏总数（AppStore 启动时、连接后赋值）
+    nonisolated(unsafe) static var real: [Video] = []
+    nonisolated(unsafe) static var realTotal = 0
 
-    static let videos: [Video] = [
+    static var favoritesTotal: Int { real.isEmpty ? 312 : realTotal }
+    static var videos: [Video] { real.isEmpty ? samples : real }
+
+    static let samples: [Video] = [
         Video(id: "a", title: "20分钟站立燃脂｜无跳跃不扰邻", coverHex: 0xF4DCCF, minutes: 20,
               reasons: ["20 分钟 · 无需器械", "全程站立，膝盖友好", "无跳跃，早晚练都不吵"], short: "全程站立不用跳",
               url: "https://www.xiaohongshu.com", tags: ["燃脂", "减脂", "站立", "无跳跃", "膝盖友好", "有氧"]),
@@ -34,11 +38,27 @@ enum Library {
               url: "https://www.xiaohongshu.com", tags: ["拉伸", "放松", "低强度", "睡前"]),
     ]
 
-    static func video(_ id: String) -> Video? { videos.first { $0.id == id } }
+    static func video(_ id: String) -> Video? { real.first { $0.id == id } ?? samples.first { $0.id == id } }
 
-    /// 极简检索：标签 / 标题命中任意关键词即返回；没命中就全给
-    static func search(_ query: String) -> [Video] {
+    /// 检索。真实收藏：标题 / 简介命中关键词的排前面，最多给 limit 个，让模型自己挑（标题五花八门，关键词匹配不靠谱）。
+    /// 示例数据：标签 / 标题命中任意关键词即返回；没命中就全给
+    /// 模型挑视频时写的要点存进真实视频（示例数据自带要点，不改）
+    static func setNotes(_ id: String, reasons: [String], short: String?) {
+        guard let i = real.firstIndex(where: { $0.id == id }) else { return }
+        if !reasons.isEmpty { real[i].reasons = reasons }
+        if let short, !short.isEmpty { real[i].short = short }
+    }
+
+    static func search(_ query: String, limit: Int = 80) -> [Video] {
         let q = query.lowercased()
+        if !real.isEmpty {
+            let words = q.split(whereSeparator: { " ，,、".contains($0) }).map(String.init).filter { !$0.isEmpty }
+            func score(_ v: Video) -> Int {
+                let text = (v.title + " " + (v.intro ?? "")).lowercased()
+                return words.filter { text.contains($0) }.count
+            }
+            return Array(real.enumerated().sorted { (score($0.element), -$0.offset) > (score($1.element), -$1.offset) }.map(\.element).prefix(limit))
+        }
         let hits = videos.filter { v in
             v.tags.contains { q.contains($0.lowercased()) } || q.contains(v.title.lowercased())
         }

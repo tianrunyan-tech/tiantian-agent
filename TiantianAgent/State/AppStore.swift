@@ -70,11 +70,13 @@ final class AppStore: ObservableObject {
         if let data = try? Data(contentsOf: Self.fileURL), var s = try? JSONDecoder().decode(AppState.self, from: data) {
             // 中断的「连接中」复原
             s.messages = s.messages.map { m in
-                if case .connect(.connecting) = m.kind { return ChatMessage(id: m.id, kind: .connect(.idle)) }
+                if case let .connect(c) = m.kind, [.qr, .scanned, .connecting].contains(c) { return ChatMessage(id: m.id, kind: .connect(.idle)) }
                 return m
             }
             state = s
             JobLibrary.remote = s.remotePosts
+            Library.real = s.favVideos
+            Library.realTotal = s.favTotal
         } else {
             state = AppState()
         }

@@ -34,7 +34,7 @@ final class AgentBrain {
     func onOptionPicked(messageId: String, index: Int, label: String) async { await run(label) }
 
     func onConnected() async {
-        await run("【App 事件】用户点了「一键连接」，小红书收藏夹已连接成功。")
+        await run("【App 事件】用户扫码连接了 B 站收藏夹，已经读好收藏。")
     }
 
     func onVideosPicked(_ ids: [String], goalId: String?) async {

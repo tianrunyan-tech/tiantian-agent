@@ -4,7 +4,7 @@
 // 【层】Runtime（运行时）
 // 【职责】界面调用 Agent 的唯一入口（事件路由）：
 //        - 用户发消息、点选项、点连接、挑完视频、点「修改计划」→ 转成事件交给 AgentBrain
-//        - 不需要模型判断的确定性操作在这里直接处理（比如小红书连接、提交视频）
+//        - 不需要模型判断的确定性操作在这里直接处理（比如连接 B 站收藏夹、提交视频）
 //        到点提醒、打卡、推迟、跳过在 Agent/Proactive/ReminderEngine.swift（同一个类的 extension）
 // ──────────────────────────────────────────────────────────────
 
@@ -15,6 +15,8 @@ import SwiftUI
 final class AgentController: ObservableObject {
     let store: AppStore
     let actions: AgentActions
+    /// 连接卡上正在显示的 B 站登录二维码内容（只在内存里，不存盘）
+    @Published var connectQR: String?
     private(set) lazy var brain = AgentBrain(store: store, actions: actions)
 
     init(store: AppStore) {
@@ -67,18 +69,50 @@ final class AgentController: ObservableObject {
         }
     }
 
-    /// TODO: 换成真实的小红书授权（OAuth / 读取收藏夹）
+    /// 连接 B 站收藏夹：显示二维码 → 天天用 B 站 App 扫码确认 → 读收藏 → 交给 Agent 挑视频
     func connect(_ id: String) {
-        store.update(id) { $0 = .connect(.connecting) }
         Task {
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-            store.update(id) { $0 = .connect(.done) }
-            store.state.connected = true
-            store.log("连接了小红书收藏夹")
-            store.push(.status("已连接小红书收藏夹"))
-            // 搜收藏要几秒，先由 App 说一句填补等待（固定文案，立刻出现；模型那边会被告知不要重复）
-            actions.say("连上啦～我去翻翻你的 \(Library.favoritesTotal) 条收藏，稍等哦！")
-            await brain.onConnected()
+            do {
+                let qr = try await Bilibili.qrGenerate()
+                connectQR = qr.url
+                store.update(id) { $0 = .connect(.qr) }
+                // 二维码 3 分钟过期；每 1.5 秒问一次扫没扫
+                let deadline = Date().addingTimeInterval(180)
+                var confirmed = false
+                while Date() < deadline {
+                    try await Task.sleep(nanoseconds: 1_500_000_000)
+                    switch try await Bilibili.qrPoll(qr.key) {
+                    case .waiting: continue
+                    case .scanned: store.update(id) { $0 = .connect(.scanned) }
+                    case .confirmed: confirmed = true
+                    case .expired: break
+                    }
+                    if confirmed { break }
+                }
+                connectQR = nil
+                guard confirmed else {
+                    store.update(id) { $0 = .connect(.idle) }
+                    store.push(.error("二维码过期了，再点一次「一键连接」就好"))
+                    return
+                }
+                store.update(id) { $0 = .connect(.connecting) }
+                let fav = try await Bilibili.fetchFavorites()
+                Library.real = fav.videos
+                Library.realTotal = fav.total
+                store.state.favVideos = fav.videos
+                store.state.favTotal = fav.total
+                store.update(id) { $0 = .connect(.done) }
+                store.state.connected = true
+                store.log("连接了 B 站收藏夹（\(fav.total) 条收藏，读到 \(fav.videos.count) 个视频）")
+                store.push(.status("已连接 B 站收藏夹"))
+                // 让模型挑视频要几秒，先由 App 说一句填补等待（固定文案；模型那边会被告知不要重复）
+                actions.say("连上啦～我去翻翻你的 \(Library.favoritesTotal) 条收藏，稍等哦！")
+                await brain.onConnected()
+            } catch {
+                connectQR = nil
+                store.update(id) { $0 = .connect(.idle) }
+                store.push(.error("连不上 B 站：\(error.localizedDescription)"))
+            }
         }
     }
 

@@ -3,7 +3,7 @@
     "type": "function",
     "function": {
       "name": "show_connect_card",
-      "description": "显示「连接小红书收藏夹」卡片。App 会在卡片前自动说定稿的引导语（「好呀～想{need}的话，我先从你小红书收藏过的视频里帮你挑……」），所以调用这个工具时你自己不要说任何话。调用后本轮结束，天天点「一键连接」后你会收到【App 事件】。",
+      "description": "显示「连接 B 站收藏夹」卡片。App 会在卡片前自动说定稿的引导语（「好呀～想{need}的话，我先从你 B 站收藏过的视频里帮你挑……」），所以调用这个工具时你自己不要说任何话。调用后本轮结束，天天点「一键连接」、用 B 站 App 扫码、App 读好收藏后你会收到【App 事件】。",
       "parameters": {
         "type": "object",
         "properties": {
@@ -23,7 +23,7 @@
     "type": "function",
     "function": {
       "name": "search_favorites",
-      "description": "在用户已连接的小红书收藏夹里搜索视频，返回视频的 id、标题、时长和特点。不会显示任何东西给用户。未连接时会报错。",
+      "description": "在天天已连接的 B 站收藏夹里找视频，返回视频的 id、标题、时长（分钟）、UP 主和简介（intro）；和关键词相关的排在前面，最多 80 个。收藏里什么视频都有，要你自己按标题和简介判断哪些是合适的跟练视频。不会显示任何东西给用户。未连接时会报错。",
       "parameters": {
         "type": "object",
         "properties": {
@@ -65,12 +65,42 @@
           "summary": {
             "type": "string",
             "description": "卡片前要说的那句话。新挑视频时照健身手册里的定稿句式写；给已有目标换视频时写一句简短的引导，比如「好，挑一下想练哪些～」"
+          },
+          "notes": {
+            "type": "array",
+            "description": "每个推荐视频在挑选页下面显示的要点。只根据标题、简介、时长写事实，不编造视频里没说的内容。",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "points": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "2–3 条，每条不超过 14 个字，第一条写时长和强度或器械，如「20 分钟 · 无需器械」；看不出来的就不写"
+                },
+                "short": {
+                  "type": "string",
+                  "description": "一句话特点，不超过 10 个字，用在提醒里，如「全程站立不用跳」"
+                }
+              },
+              "required": [
+                "id",
+                "points",
+                "short"
+              ],
+              "additionalProperties": false
+            }
           }
         },
         "required": [
           "video_ids",
           "title",
-          "summary"
+          "summary",
+          "notes"
         ],
         "additionalProperties": false
       }

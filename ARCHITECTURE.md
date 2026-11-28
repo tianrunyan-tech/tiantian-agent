@@ -2,7 +2,7 @@
 
 一个跑在 iPhone 上的通用私人 Agent。用户在对话里说出想做的事，Agent 理解意图、调用工具完成，并在之后的日子里主动跟进。
 当前开放的场景：
-- **健身**：从小红书收藏里挑跟练视频 → 建训练目标 → 每天到点提醒 → 打卡 → 记录感受。
+- **健身**：从 B 站收藏夹里挑跟练视频 → 建训练目标 → 每天到点提醒 → 打卡 → 记录感受。
 - **找工作**：问清还不知道的类型、城市、方向（再留一句「还有什么想法」）→ 建求职跟进（岗位、类型、城市、方向、公司偏好 + 用原话记的「其他要求」；确认语里「要找什么」由模型写，其余由代码拼）→ 默认先找最近两周发布的岗位 → 每天定时看小红书新发的招聘帖，有符合的推送到对话 → 已投递 / 不合适，不合适的原因记进记忆，之后少推这类。
 
 下一步场景：租房（对话里已能识别并记下需求，能力还没开放）。
@@ -99,7 +99,8 @@ TiantianAgent/
 │  ├─ JobModels.swift            求职跟进、招聘帖、岗位状态
 │  └─ JSONValue.swift            任意 JSON 的类型安全表示
 ├─ Integrations/               外部系统
-│  ├─ XiaohongshuLibrary.swift   小红书收藏夹（目前是模拟数据）
+│  ├─ BilibiliFavorites.swift    B 站收藏夹：扫码登录 + 读收藏（标题、封面、时长、UP 主、简介）
+│  ├─ FavoritesLibrary.swift     健身视频来源：连接后是 B 站真实视频，没连接是 6 个示例视频
 │  ├─ XiaohongshuJobs.swift      小红书招聘帖（目前是模拟数据）
 │  └─ Notifications.swift        iOS 系统通知
 ├─ UI/                         界面（Agent 的「身体」，不含业务判断）
@@ -175,7 +176,7 @@ TiantianAgent/
 | 目标 | `create_goal` / `update_goal` / `delete_goal` | 删除需天天在弹窗里确认 |
 | 目标 | `get_progress` | 连续天数、累计次数、最近 14 天 |
 | 记忆 | `memory_write` / `memory_update` / `memory_forget` / `memory_search` | 见第 6 节 |
-| 健身 | `show_connect_card` / `search_favorites` / `show_video_results` | 小红书收藏 |
+| 健身 | `show_connect_card` / `search_favorites` / `show_video_results` | B 站收藏夹 |
 | 健身 | `record_feeling` | 记录练后感受 |
 | 找工作 | `create_job_tracking` / `update_job_tracking` / `delete_job_tracking` | 求职跟进；删除需天天确认 |
 | 找工作 | `search_recent_jobs` | 找最近 N 天发布的符合岗位，放进「待投递」（只在天天要求时） |
@@ -191,7 +192,7 @@ TiantianAgent/
 - **推理强度**：对话轮用 `medium`（要判断用户说过什么、该问什么），后台任务（提醒文案、岗位匹配点、记忆整理）用 `low`。
 - **App 直接说的固定文案**：连上小红书后的「连上啦～我去翻翻你的 N 条收藏，稍等哦！」由代码立刻发出，填补搜索收藏的几秒等待。岗位卡上点「我已投递」「不合适」时的回复也由代码直接发出（`JobMonitor.swift`），不经过模型。
 - **修改计划（J6）**：跟进详情点「修改计划」回到对话，输入框上方出现引用条（`AppStore.quote`），天天发的下一条消息带着「【引用】…tracking_id」交给 Agent，直接改那条跟进。
-- **系统问题**（连不上模型等）和「已连接小红书收藏夹」一样，是对话里的一行小提示，不用虚线框（虚线框只给选项）。
+- **系统问题**（连不上模型等）和「已连接 B 站收藏夹」一样，是对话里的一行小提示，不用虚线框（虚线框只给选项）。
 - **敏感操作**（删除目标、删除跟进）由 App 弹系统确认框，不靠模型自觉。天天点取消，工具就返回「取消了」，模型照常继续。
 
 ---
@@ -243,7 +244,8 @@ TiantianAgent/
 
 ## 11. 已知限制
 
-- **小红书**：授权和收藏夹读取是模拟的（`XiaohongshuLibrary.swift`）。招聘帖走本地搜索服务（见第 8 节），只在 Mac + 模拟器上能用；真机要把服务部署到后端，并换掉 `JobService.base`。服务还没读图片 OCR 和首条评论（xhs-job-monitor 支持），JD 只写在图片里的帖子会漏。
+- **B 站收藏夹**：点「一键连接」后连接卡上显示 B 站登录二维码，天天用 B 站 App 扫码确认，App 读所有自建收藏夹（含私密的默认收藏夹），最多 300 个视频，存在 `AppState.favVideos`。登录 cookie 只在系统 cookie 存储里，App 不另存。用的是 B 站网页端非官方接口，可能会变；出错时连接卡回到「一键连接」并提示一行。收藏里的视频没有现成的「要点」，由模型在 `show_video_results` 的 `notes` 里按标题、简介、时长写。真机上没法扫自己屏幕上的二维码，之后要加「跳转 B 站 App 授权」或改成贴收藏夹链接。
+- **小红书**：招聘帖走本地搜索服务（见第 8 节），只在 Mac + 模拟器上能用；真机要把服务部署到后端，并换掉 `JobService.base`。服务还没读图片 OCR 和首条评论（xhs-job-monitor 支持），JD 只写在图片里的帖子会漏。
 - **运行搜索服务**：`python3 Server/job_service.py`。前提是装了 xhs-job-monitor（`~/.claude/skills/xhs-job-monitor`），并且 `xhs login --qrcode` 登录过小红书。没登录时可以用 `--links <链接>` 跳过搜索、把给定帖子当搜索结果，测后面的流程。单条帖子试提取：`python3 Server/xhs_extract.py <链接>`。
 - **岗位推送只在 App 打开时出现**：检查跑在 App 里，没有接系统通知；真实上线要放到后端定时检查，再发推送。
 - **Key 打包在 App 里**：只适合演示，上线前要改成自己的后端转发。
