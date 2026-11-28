@@ -183,7 +183,7 @@ struct TextBubble: View {
 
     var body: some View {
         let agent = role == .agent
-        Text(text)
+        (agent ? Self.rich(text, size: 15.5) : Text(text))
             .appText(15.5, lineHeight: agent ? 1.6 : 1.55)
             .foregroundStyle(T.ink)
             .frame(maxWidth: .infinity, alignment: .leading)   // 换行时撑满气泡
@@ -191,6 +191,16 @@ struct TextBubble: View {
             .bubble(agent ? T.surface : T.userBubble, corners)
             .textSelection(.enabled)
             .modifier(MaxWidth(fraction: agent ? 0.94 : 0.84, alignment: agent ? .leading : .trailing))
+    }
+
+    /// Agent 气泡里 **…** 包住的部分加粗（定稿文案里标关键信息用）。
+    /// 自定义字体下 fontWeight 不生效，所以每段单独设字体。
+    static func rich(_ s: String, size: CGFloat) -> Text {
+        let parts = s.components(separatedBy: "**")
+        guard parts.count >= 3 else { return Text(s) }
+        return parts.enumerated().reduce(Text("")) { acc, p in
+            acc + (p.offset % 2 == 1 ? Text(p.element).font(.app(size, .semibold)) : Text(p.element))
+        }
     }
 }
 
