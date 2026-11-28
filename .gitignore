@@ -5,3 +5,4 @@ xcuserdata/
 .DS_Store
 TiantianAgent/App/Secrets.swift
 Tests/case_results_*.json
+Server/.cache/
