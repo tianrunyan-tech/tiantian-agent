@@ -18,6 +18,8 @@ import SwiftUI
 enum JobMonitorTiming {
     /// 建跟进后「先找最近两周的」要多久找完（真实抓取小红书大约要几分钟）
     static let backfillDelay: TimeInterval = 5 * 60
+    /// 问了「哪里不合适？」之后，最多等多久再恢复推送
+    static let reasonWait: TimeInterval = 30 * 60
 }
 
 extension AgentController {
@@ -25,6 +27,11 @@ extension AgentController {
     // MARK: 定时检查
 
     func tickJobs(now: Date = Date()) {
+        // 正在等天天说「哪里不合适」：先不推，等 TA 回答（或等太久）再说；没推的检查不算数，之后补上
+        if let since = store.awaitingRejectReasonSince {
+            if now.timeIntervalSince(since) < JobMonitorTiming.reasonWait { return }
+            store.awaitingRejectReasonSince = nil
+        }
         finishBackfills(now: now)
         for t in store.state.trackings {
             guard let due = lastScheduledCheck(t, before: now), due > t.lastCheckAt else { continue }
@@ -101,8 +108,9 @@ extension AgentController {
     func rejectFromChat(_ postId: String) {
         guard let lead = store.state.leads[postId], lead.status == .pending else { return }
         withAnimation(.easeOut(duration: 0.2)) { actions.setLeadStatus(postId, .rejected) }
-        let reply = "好，这个不推了。哪里不合适？直接打字或者按住说一句就行，我以后少推这类。"
+        let reply = "好～这条我先帮你跳过，可以跟我说说哪里不太合适，我接着帮你找更符合你偏好的岗位"
         store.push(.text(role: .user, text: "不合适"), .text(role: .agent, text: reply))
+        store.awaitingRejectReasonSince = Date()
         store.recordAppTurn(event: "天天把岗位 post_id=\(postId) 标为不合适", reply: reply)
     }
 

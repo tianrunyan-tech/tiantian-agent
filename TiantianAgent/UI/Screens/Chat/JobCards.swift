@@ -4,8 +4,8 @@
 // 【层】UI / Screens（页面）
 // 【职责】找工作场景在对话里的卡片：
 //         - TrackingCard：跟进卡（293，彩色公文包 + 跟进名 + 副标题），点了进跟进详情（J4）
-//         - JobPushCard：推送的单个岗位（J3 / J3b）：两行文字 + 2 条匹配点 + 「不合适」+「展开详情」，
-//           展开后显示岗位职责 / 任职要求 / 其他注意事项 / 投递方式 / 原帖链接 / 「我已投递」
+//         - JobPushCard：推送的单个岗位（J3 / J3b）：两行文字 + 2 条匹配点 +「展开详情」，
+//           展开后显示岗位职责 / 任职要求 / 其他注意事项 / 投递方式 / 原帖链接，底部「不合适」|「我已投递」二选一
 //         - ProgressBubble：带「看看进度」链接的 Agent 气泡
 // 【规则】招聘帖不展示封面图，岗位一律文字。第一行「公司（加粗）· 岗位名」，
 //         第二行「城市 · 类型 · 发布时间」，24 小时内发布的时间用灰绿加粗。
@@ -119,8 +119,8 @@ struct JobPushCard: View {
                 .buttonStyle(PressableStyle())
                 DotList(items: lead?.matchPoints.isEmpty == false ? lead!.matchPoints : p.highlights)
                 if open { details(p, status) }
+                // 收起时只有「展开详情」；「不合适」「我已投递」放在展开后的详情底部，二选一
                 HStack {
-                    rejectButton(status)
                     Spacer()
                     Button { withAnimation(.easeOut(duration: 0.2)) { open.toggle() } } label: {
                         HStack(spacing: 2) {
@@ -131,7 +131,6 @@ struct JobPushCard: View {
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.top, 2)
             }
             .padding(14)
             .bubble(T.surface, corners)
@@ -139,21 +138,33 @@ struct JobPushCard: View {
         }
     }
 
-    /// 「不合适」：小虚线框，视觉上弱于「我已投递」
-    private func rejectButton(_ status: JobStatus) -> some View {
-        let sel = status == .rejected
-        return Button { agent.rejectFromChat(postId) } label: {
-            Text("不合适").font(.app(13))
-                .foregroundStyle(status == .pending ? T.ink2 : (sel ? T.ink : T.muted))
-                .padding(.horizontal, 10).frame(height: 32)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        .strokeBorder(sel ? T.ink : T.dashed, style: sel ? StrokeStyle(lineWidth: 1.5) : StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
+    /// 详情底部的两个选择：「不合适」|「我已投递」，和岗位详情页底部一致。选过之后换成一行状态。
+    @ViewBuilder private func actions(_ status: JobStatus) -> some View {
+        switch status {
+        case .pending:
+            HStack(spacing: 8) {
+                Button { agent.rejectFromChat(postId) } label: {
+                    HStack(spacing: 6) { Icon("xcircle", size: 17, color: T.ink); Text("不合适").font(.app(14, .semibold)) }
+                        .foregroundStyle(T.ink).padding(.horizontal, 16).frame(height: 44)
+                        .background(T.bg, in: Capsule())
                 }
-                .contentShape(Rectangle())
+                .buttonStyle(PressableStyle())
+                Button { agent.applyFromChat(postId) } label: {
+                    Text("我已投递").font(.app(15, .semibold)).foregroundStyle(.white)
+                        .frame(maxWidth: .infinity, minHeight: 44).background(T.primary, in: Capsule())
+                }
+                .buttonStyle(PressableStyle())
+            }
+            .disabled(store.agentBusy)
+        case .applied, .rejected:
+            HStack(spacing: 6) {
+                Image(systemName: status == .applied ? "checkmark" : "xmark").font(.system(size: 12, weight: .bold))
+                Text(status == .applied ? "已投递" : "已标记为不合适").font(.app(14, .semibold))
+            }
+            .foregroundStyle(T.muted)
+            .frame(maxWidth: .infinity, minHeight: 44)
+            .background(T.line.opacity(0.6), in: Capsule())
         }
-        .buttonStyle(PressableStyle())
-        .disabled(status != .pending || store.agentBusy)
     }
 
     @ViewBuilder private func details(_ p: JobPost, _ status: JobStatus) -> some View {
@@ -173,18 +184,7 @@ struct JobPushCard: View {
                     .foregroundStyle(T.muted).frame(minHeight: 32).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            let applied = status == .applied
-            Button { agent.applyFromChat(postId) } label: {
-                HStack(spacing: 6) {
-                    Image(systemName: "checkmark").font(.system(size: 13, weight: .bold))
-                    Text(applied ? "已投递" : "我已投递").font(.app(15, .semibold))
-                }
-                .foregroundStyle(status == .rejected ? T.muted : T.ink)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(applied ? T.line : T.bg, in: Capsule())
-            }
-            .buttonStyle(PressableStyle())
-            .disabled(status != .pending || store.agentBusy)
+            actions(status).padding(.top, 2)
         }
         .padding(.top, 12)
         .overlay(alignment: .top) { Rectangle().fill(T.line).frame(height: 1) }

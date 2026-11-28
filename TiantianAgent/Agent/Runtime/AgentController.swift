@@ -28,6 +28,7 @@ final class AgentController: ObservableObject {
         let t = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !t.isEmpty, !store.agentBusy else { return }
         store.push(.text(role: .user, text: t))
+        store.awaitingRejectReasonSince = nil   // 天天开口了，不用再等「不合适」的原因
         // 输入框上方引用了计划：对话里只显示天天的原话，交给 Agent 时带上引用的是哪条跟进
         if let q = store.quote {
             store.quote = nil
