@@ -3,7 +3,7 @@
 //
 // 【层】Context（上下文工程）
 // 【职责】拼出模型每次看到的全部内容：
-//         1. systemPrompt：SOUL.md + AGENTS.md + SCENARIOS.md（含各场景对话手册）
+//         1. systemPrompt：SOUL.md + AGENTS.md + 各场景对话手册
 //            整段稳定不变，放在请求最前面，命中提示词缓存
 //         2. context(store)：每轮附在用户消息前面的 <context>，包括当前时间、连接状态、
 //            目标与进度、USER.md、MEMORY.md、HEARTBEAT.md、今天的日记
@@ -17,13 +17,13 @@ import Foundation
 
 enum ContextBuilder {
 
-    /// system = SOUL.md + AGENTS.md（通用）+ SCENARIOS.md（场景手册）。整段稳定不变，命中提示词缓存
+    /// system = SOUL.md + AGENTS.md（通用，含怎么判断场景）+ 各场景手册。整段稳定不变，命中提示词缓存
     static let systemPrompt: String = {
         let list = Scenario.allCases.map { sc in
             "## \(sc.name)场景（仅当需求属于：\(sc.trigger)）\n\n" + sc.chatPlaybook
         }.joined(separator: "\n\n")
         return "# 你是谁（SOUL.md）\n\n" + PromptLibrary.soul + "\n\n" + PromptLibrary.agents + "\n\n"
-            + PromptLibrary.scenarios.replacingOccurrences(of: "{{scenarios}}", with: list)
+            + "# 场景手册\n\n" + list
     }()
 
     // MARK: 记忆文件渲染（给模型看）

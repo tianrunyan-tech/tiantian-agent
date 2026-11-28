@@ -81,8 +81,7 @@ TiantianAgent/
 ├─ Prompts/                    ★ 提示词（纯文本，改了重新运行即生效）
 │  ├─ Core/                      所有场景通用
 │  │  ├─ SOUL.md                   人设
-│  │  ├─ AGENTS.md                 工作方式：App 怎么运作、记忆、说话方式、分寸
-│  │  └─ SCENARIOS.md              场景路由：怎么判断用哪份手册
+│  │  └─ AGENTS.md                 工作方式：App 怎么运作、怎么判断场景、记忆、说话方式、分寸
 │  ├─ Scenarios/                 场景手册
 │  │  ├─ fitness.chat.md           健身：对话流程、训练感受
 │  │  ├─ fitness.reminder.md       健身：到点提醒写法（语气样板、结构、里程碑）
@@ -138,7 +137,7 @@ TiantianAgent/
 |---|---|---|---|
 | 人设 | `Prompts/Core/SOUL.md` | system | 不变 |
 | 工作方式 | `Prompts/Core/AGENTS.md` | system | 不变 |
-| 场景手册 | `SCENARIOS.md` + `<场景>.chat.md` | system | 不变 |
+| 场景手册 | `<场景>.chat.md`（怎么判断用哪份写在 AGENTS.md） | system | 不变 |
 | 工具清单 | `Prompts/Tools/tools.json` | tools | 不变 |
 | 实时状态 | `ContextBuilder.context()` | 每条用户消息前 | 每轮 |
 | 对话历史 | `AppStore.state.apiHistory` | messages | 只追加 |
@@ -229,7 +228,7 @@ TiantianAgent/
 4. 需要新数据的话，新建 `State/<场景>Models.swift`，在 `AppState` 里加字段，并在 `AppState.init(from:)` 里用 `decodeIfPresent` 加一行，老数据也能读。
 5. 需要定时主动做事的话，在 `Agent/Proactive/` 加一个 monitor，挂在 `ReminderEngine.tick()` 后面。
 6. 在 `ContextBuilder.context()` 里把这个场景的实时状态放进 `<context>`。
-7. 把 `SCENARIOS.md` 里「还没开放的场景」中的租房去掉。
+7. 把 `AGENTS.md`「场景」一节里「还没开放的场景」中的租房去掉。
 
 人设、记忆、提醒机制、对话界面都不用动。
 
