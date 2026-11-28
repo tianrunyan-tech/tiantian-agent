@@ -528,6 +528,35 @@
   {
     "type": "function",
     "function": {
+      "name": "set_job_status",
+      "description": "改某个岗位的状态。天天在对话里说「刚才那个点错了 / 还没投」「XX 我已经投了」「XX 其实还想再看看」这类话时用；post_id 见 <context> 里「最近处理过的岗位」。改完用一句话告诉天天改成了什么。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "post_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "applied",
+              "rejected"
+            ],
+            "description": "pending = 待投递，applied = 已投递，rejected = 不合适"
+          }
+        },
+        "required": [
+          "post_id",
+          "status"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "record_job_feedback",
       "description": "天天说了某个岗位为什么不合适时调用，把原因记下来（也会写进记忆），之后挑岗位时少推这类。工具会自己回「好嘞！记上啦～」并结束本轮，不用再说别的。",
       "parameters": {

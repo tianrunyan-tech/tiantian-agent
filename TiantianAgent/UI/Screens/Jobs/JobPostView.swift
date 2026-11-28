@@ -4,8 +4,9 @@
 // 【层】UI / Screens（页面）
 // 【职责】岗位详情（J5 / J5b / J5c）：岗位名、公司、标签（城市、类型、发布时间）；
 //         岗位职责 / 任职要求 / 其他注意事项（原帖有才显示）/ 投递方式（可一键复制）；
-//         「查看小红书原帖」卡；底部固定「不合适」+「我已投递」。
-//         标记后不弹提示，标签下方出现状态条「11 月 27 日已投递 · 撤销」，底部按钮消失。
+//         「查看小红书原帖」卡；还没处理的岗位底部固定「不合适」+「我已投递」。
+//         点了就回到对话，和岗位卡走同一个流程，由 Agent 在对话里确认；页面上不放提示和状态条。
+//         处理过的岗位不再显示按钮；想撤销就在对话里跟 Agent 说。
 // ──────────────────────────────────────────────────────────────
 
 import SwiftUI
@@ -41,7 +42,6 @@ struct JobPostView: View {
                     Text(p.title).font(.app(28, .bold)).foregroundStyle(T.ink).lineSpacing(2)
                     Text(p.company).font(.app(15)).foregroundStyle(T.ink2)
                     tags(p, lead).padding(.top, 4)
-                    if status != .pending, let lead { statusBar(lead).padding(.top, 6) }
                 }
                 .padding(.horizontal, 16).padding(.top, 14).padding(.bottom, 24)
 
@@ -97,22 +97,6 @@ struct JobPostView: View {
             .background(fresh ? T.trackingTint : T.surface, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
     }
 
-    // MARK: 已投递 / 不合适 状态条
-
-    private func statusBar(_ lead: JobLead) -> some View {
-        HStack(spacing: 10) {
-            CheckCircle(on: true)
-            Text(lead.status == .applied ? "\(lead.statusAt.map(TimeUtil.monthDay) ?? "")已投递" : "已标记为不合适")
-                .font(.app(15, .semibold)).foregroundStyle(T.ink)
-            Spacer()
-            Button("撤销") { agent.setLeadFromPage(postId, .pending) }
-                .font(.app(13)).foregroundStyle(T.muted)
-                .frame(minWidth: 44, minHeight: 44).padding(.horizontal, 4)
-        }
-        .padding(.leading, 14).padding(.trailing, 6).frame(height: 48)
-        .background(T.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-    }
-
     // MARK: 分区
 
     private func section<C: View>(_ icon: String, _ title: String, @ViewBuilder _ body: () -> C) -> some View {
@@ -146,13 +130,13 @@ struct JobPostView: View {
 
     private var bottomBar: some View {
         HStack(spacing: 8) {
-            Button { agent.setLeadFromPage(postId, .rejected) } label: {
+            Button { agent.markFromPage(postId, applied: false) } label: {
                 HStack(spacing: 6) { Icon("xcircle", size: 18, color: T.ink); Text("不合适").font(.app(14, .semibold)) }
                     .foregroundStyle(T.ink).padding(.horizontal, 16).frame(height: 54)
                     .background(T.surface, in: Capsule())
             }
             .buttonStyle(PressableStyle())
-            Button { agent.setLeadFromPage(postId, .applied) } label: {
+            Button { agent.markFromPage(postId, applied: true) } label: {
                 Text("我已投递").font(.app(15, .semibold)).foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 54).background(T.primary, in: Capsule())
             }

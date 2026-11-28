@@ -5,8 +5,7 @@
 // 【职责】找工作场景在对话里的卡片：
 //         - TrackingCard：跟进卡（293，彩色公文包 + 跟进名 + 副标题），点了进跟进详情（J4）
 //         - JobPushCard：推送的单个岗位（J3 / J3b）：两行文字 + 2 条匹配点 +「展开详情」，
-//           展开后显示岗位职责 / 任职要求 / 其他注意事项 / 投递方式 / 原帖链接，底部「不合适」|「我已投递」二选一
-//         - ProgressBubble：带「看看进度」链接的 Agent 气泡
+//           展开后显示岗位职责 / 任职要求 / 其他注意事项 / 投递方式 / 原帖链接，底部「不合适」|「我已投递」二选一，选过之后按钮消失（状态由 Agent 在对话里说）
 // 【规则】招聘帖不展示封面图，岗位一律文字。第一行「公司（加粗）· 岗位名」，
 //         第二行「城市 · 类型 · 发布时间」，24 小时内发布的时间用灰绿加粗。
 //         卡片上的状态直接读 store 里的岗位状态，所以在详情页改了状态，这里也会跟着变。
@@ -138,33 +137,22 @@ struct JobPushCard: View {
         }
     }
 
-    /// 详情底部的两个选择：「不合适」|「我已投递」，和岗位详情页底部一致。选过之后换成一行状态。
-    @ViewBuilder private func actions(_ status: JobStatus) -> some View {
-        switch status {
-        case .pending:
-            HStack(spacing: 8) {
-                Button { agent.rejectFromChat(postId) } label: {
-                    HStack(spacing: 6) { Icon("xcircle", size: 17, color: T.ink); Text("不合适").font(.app(14, .semibold)) }
-                        .foregroundStyle(T.ink).padding(.horizontal, 16).frame(height: 44)
-                        .background(T.bg, in: Capsule())
-                }
-                .buttonStyle(PressableStyle())
-                Button { agent.applyFromChat(postId) } label: {
-                    Text("我已投递").font(.app(15, .semibold)).foregroundStyle(.white)
-                        .frame(maxWidth: .infinity, minHeight: 44).background(T.primary, in: Capsule())
-                }
-                .buttonStyle(PressableStyle())
+    /// 详情底部的两个选择：「不合适」|「我已投递」，和岗位详情页底部一致。选过之后按钮消失，状态由 Agent 在对话里说。
+    private var actions: some View {
+        HStack(spacing: 8) {
+            Button { agent.rejectFromChat(postId) } label: {
+                HStack(spacing: 6) { Icon("xcircle", size: 17, color: T.ink); Text("不合适").font(.app(14, .semibold)) }
+                    .foregroundStyle(T.ink).padding(.horizontal, 16).frame(height: 44)
+                    .background(T.bg, in: Capsule())
             }
-            .disabled(store.agentBusy)
-        case .applied, .rejected:
-            HStack(spacing: 6) {
-                Image(systemName: status == .applied ? "checkmark" : "xmark").font(.system(size: 12, weight: .bold))
-                Text(status == .applied ? "已投递" : "已标记为不合适").font(.app(14, .semibold))
+            .buttonStyle(PressableStyle())
+            Button { agent.applyFromChat(postId) } label: {
+                Text("我已投递").font(.app(15, .semibold)).foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 44).background(T.primary, in: Capsule())
             }
-            .foregroundStyle(T.muted)
-            .frame(maxWidth: .infinity, minHeight: 44)
-            .background(T.line.opacity(0.6), in: Capsule())
+            .buttonStyle(PressableStyle())
         }
+        .disabled(store.agentBusy)
     }
 
     @ViewBuilder private func details(_ p: JobPost, _ status: JobStatus) -> some View {
@@ -184,7 +172,7 @@ struct JobPushCard: View {
                     .foregroundStyle(T.muted).frame(minHeight: 32).contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            actions(status).padding(.top, 2)
+            if status == .pending { actions.padding(.top, 2) }
         }
         .padding(.top, 12)
         .overlay(alignment: .top) { Rectangle().fill(T.line).frame(height: 1) }
@@ -203,26 +191,5 @@ struct JobPushCard: View {
             Text(label).font(.app(13)).foregroundStyle(T.muted).frame(width: 56, alignment: .leading)
             Text(value).font(.app(13)).foregroundStyle(T.ink).textSelection(.enabled)
         }
-    }
-}
-
-// MARK: - 带「看看进度」的 Agent 气泡
-
-struct ProgressBubble: View {
-    @EnvironmentObject var store: AppStore
-    let text: String
-    let trackingId: String
-    let corners: Corners
-
-    var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 0) {
-            Text(text + " ")
-            Button("看看进度") { store.path.append(.tracking(trackingId)) }
-                .font(.app(15.5, .semibold)).foregroundStyle(T.ink).underline()
-        }
-        .appText(15.5, lineHeight: 1.6).foregroundStyle(T.ink)
-        .padding(.horizontal, 16).padding(.vertical, 11)
-        .bubble(T.surface, corners)
-        .modifier(MaxWidth(fraction: 0.94, alignment: .leading))
     }
 }

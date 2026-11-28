@@ -92,35 +92,43 @@ extension AgentController {
         }
     }
 
-    // MARK: 岗位卡上的按钮（对话里）
+    // MARK: 我已投递 / 不合适（对话里的岗位卡、岗位详情页底部，都走这里）
+    // 状态的确认一律由 Agent 在对话里说，页面上不放提示和状态条。
 
-    /// 「我已投递」：用户消息 + 定稿回复（带「看看进度」）
-    func applyFromChat(_ postId: String) {
+    /// 「我已投递」：用户消息 + 定稿回复
+    /// fromPage：从岗位详情页点的，对话里看不到是哪个岗位，用户消息里带上岗位名
+    func applyFromChat(_ postId: String, fromPage: Bool = false) {
         guard let lead = store.state.leads[postId], lead.status == .pending else { return }
         withAnimation(.easeOut(duration: 0.2)) { actions.setLeadStatus(postId, .applied) }
         let n = store.leads(of: lead.trackingId, .applied).count
         let reply = "记上啦～已投递 \(n) 个。"
-        store.push(.text(role: .user, text: "我已投递"), .progress(text: reply, trackingId: lead.trackingId))
+        store.push(.text(role: .user, text: fromPage ? "我已投递「\(Self.postName(postId))」" : "我已投递"),
+                   .text(role: .agent, text: reply))
         store.recordAppTurn(event: "天天把岗位 post_id=\(postId) 标为已投递", reply: reply)
     }
 
     /// 「不合适」：用户消息 + 定稿追问原因（不给选项，天天自由回答）
-    func rejectFromChat(_ postId: String) {
+    func rejectFromChat(_ postId: String, fromPage: Bool = false) {
         guard let lead = store.state.leads[postId], lead.status == .pending else { return }
         withAnimation(.easeOut(duration: 0.2)) { actions.setLeadStatus(postId, .rejected) }
         let reply = "好～这条我先帮你跳过，可以跟我说说哪里不太合适，我接着帮你找更符合你偏好的岗位"
-        store.push(.text(role: .user, text: "不合适"), .text(role: .agent, text: reply))
+        store.push(.text(role: .user, text: fromPage ? "「\(Self.postName(postId))」不合适" : "不合适"),
+                   .text(role: .agent, text: reply))
         store.awaitingRejectReasonSince = Date()
         store.recordAppTurn(event: "天天把岗位 post_id=\(postId) 标为不合适", reply: reply)
     }
 
-    // MARK: 岗位详情页上的按钮（不在对话里留消息，也不弹提示：页面上的状态条已经说明了）
+    /// 岗位详情页底部的按钮：回到对话，走和岗位卡一样的流程
+    func markFromPage(_ postId: String, applied: Bool) {
+        store.path = []
+        store.tab = .chat
+        if applied { applyFromChat(postId, fromPage: true) } else { rejectFromChat(postId, fromPage: true) }
+    }
 
-    func setLeadFromPage(_ postId: String, _ status: JobStatus) {
-        withAnimation(.easeOut(duration: 0.2)) { actions.setLeadStatus(postId, status) }
+    private static func postName(_ id: String) -> String {
+        JobLibrary.post(id).map { "\($0.company) · \($0.title)" } ?? id
     }
 }
-
 /// 让模型写岗位卡上的 2 条匹配点
 @MainActor
 enum JobPushWriter {

@@ -209,6 +209,14 @@ extension AgentActions {
             showTrackingCard(id)
             return ["ok": true]
 
+        case "set_job_status":
+            guard let id = input["post_id"]?.string, store.state.leads[id] != nil,
+                  let raw = input["status"]?.string, let st = JobStatus(rawValue: raw) else { throw ToolError(message: "缺少 post_id 或 status 不对") }
+            setLeadStatus(id, st)
+            let tid = store.state.leads[id]!.trackingId
+            return ["ok": true, "post": JobLibrary.post(id).map { "\($0.company) · \($0.title)" } ?? id,
+                    "pending": store.leads(of: tid, .pending).count, "applied": store.leads(of: tid, .applied).count]
+
         case "record_job_feedback":
             guard let id = input["post_id"]?.string, let reason = input["reason"]?.string, !reason.isEmpty else { throw ToolError(message: "缺少 post_id 或 reason") }
             try recordJobFeedback(id, reason: reason)

@@ -118,8 +118,8 @@ private struct ElementView: View {
             TrackingCard(trackingId: tid, corners: corners)
         case let .jobPush(tid, pid):
             JobPushCard(trackingId: tid, postId: pid, corners: corners)
-        case let .progress(text, tid):
-            ProgressBubble(text: text, trackingId: tid, corners: corners)
+        case let .progress(text, _):   // 旧版带「看看进度」的气泡，现在按普通文字显示
+            TextBubble(role: .agent, text: text, corners: corners)
         case .reminder(let r):
             if el.carousel { ReminderVideos(id: el.msg.id, reminder: r) } else { ReminderBubble(id: el.msg.id, reminder: r, corners: corners) }
         default:
