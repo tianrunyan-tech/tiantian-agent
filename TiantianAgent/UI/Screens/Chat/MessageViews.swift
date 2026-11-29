@@ -109,6 +109,8 @@ private struct ElementView: View {
             ConnectCard(id: el.msg.id, state: state, corners: corners)
         case .results(let ids, let title, let goalId):
             ResultsCard(ids: ids, title: title, goalId: goalId, corners: corners)
+        case .planResults(let groups, let title):
+            ResultsCard(ids: groups.flatMap(\.videoIds), title: title, goalId: nil, groups: groups, corners: corners)
         case .options(let prompt, let options, let picked, let closed, _, _):
             OptionsBubble(id: el.msg.id, prompt: prompt, options: options, picked: picked, closed: closed, corners: corners)
         case .goal(let goalId):
@@ -371,6 +373,8 @@ private struct ResultsCard: View {
     let ids: [String]
     let title: String
     let goalId: String?
+    /// 分天计划：同一张卡，点进去按组挑；小字写每组几个
+    var groups: [PlanGroup]? = nil
     let corners: Corners
 
     var body: some View {
@@ -382,7 +386,10 @@ private struct ResultsCard: View {
         let cap = landscape ? 2 : 4
         let shown = vids.count <= cap ? Array(vids) : Array(vids.prefix(cap == 2 ? 2 : 3))
         let more = vids.count - shown.count
-        Button { store.path.append(.videos(ids: ids, title: title, goalId: goalId)) } label: {
+        Button {
+            if let groups { store.path.append(.planVideos(groups: groups, title: title)) }
+            else { store.path.append(.videos(ids: ids, title: title, goalId: goalId)) }
+        } label: {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
                     ForEach(shown) { v in
@@ -399,7 +406,7 @@ private struct ResultsCard: View {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(title).font(.app(16, .semibold)).foregroundStyle(T.ink)
-                        Text("\(vids.count) 个视频 · " + (mins.min() == mins.max() ? "\(mins.first ?? 0) 分钟" : "\(mins.min() ?? 0)–\(mins.max() ?? 0) 分钟")).font(.app(12)).foregroundStyle(T.muted)
+                        Text(groups.map { $0.map { "\($0.label) \($0.videoIds.count) 个" }.joined(separator: " · ") } ?? "\(vids.count) 个视频 · " + (mins.min() == mins.max() ? "\(mins.first ?? 0) 分钟" : "\(mins.min() ?? 0)–\(mins.max() ?? 0) 分钟")).font(.app(12)).foregroundStyle(T.muted)
                     }
                     Spacer()
                     Icon("chevron-right", size: 16)

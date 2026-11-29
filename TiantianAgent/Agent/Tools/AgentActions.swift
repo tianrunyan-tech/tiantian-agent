@@ -48,6 +48,10 @@ extension AgentActions {
         store.push(.connect(store.state.connected ? .done : .idle))
     }
 
+    func showPlanResults(_ groups: [PlanGroup], title: String) {
+        store.push(.planResults(groups: groups, title: title))
+    }
+
     func showResults(_ ids: [String], title: String = "燃脂跟练", goalId: String? = nil) {
         store.push(.results(videoIds: ids, title: title, goalId: goalId))
     }

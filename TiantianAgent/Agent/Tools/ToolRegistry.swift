@@ -85,13 +85,22 @@ extension AgentActions {
             }]
 
         case "show_video_results":
-            let ids = (input["video_ids"]?.stringArray ?? []).filter { Library.video($0) != nil }
+            // 分天计划：按组给候选（每组 1–3 个），天天每组挑 1 个
+            let groups = try Self.parsePlan(input["groups"])
+            if let groups {
+                guard groups.allSatisfy({ (1...3).contains($0.videoIds.count) }) else { throw ToolError(message: "groups 每组给 1–3 个视频") }
+                let all = groups.flatMap(\.videoIds)
+                guard Set(all).count == all.count else { throw ToolError(message: "不同组不要放同一个视频") }
+                let bad = all.filter { Library.video($0) == nil }
+                guard bad.isEmpty else { throw ToolError(message: "未知的视频 id：\(bad.joined(separator: ","))") }
+            }
+            let ids = (groups?.flatMap(\.videoIds) ?? input["video_ids"]?.stringArray ?? []).filter { Library.video($0) != nil }
             guard !ids.isEmpty else { throw ToolError(message: "video_ids 为空或无效") }
             let goalId = input["goal_id"]?.string
-            guard ids.count <= 5 else { throw ToolError(message: "一次最多给 5 个视频，挑最合适的 5 个以内") }
+            guard groups != nil || ids.count <= 5 else { throw ToolError(message: "一次最多给 5 个视频，挑最合适的 5 个以内") }
             // 新挑视频时，收藏里合适的不到 3 个（天天要的个数更少时，不够 TA 要的个数）：先去 B 站搜过，搜了还不够才只给这几个
             let wanted = min(3, input["requested_count"]?.int ?? 3)
-            if goalId == nil, ids.count < wanted, !ids.contains(where: { Library.video($0)?.fromSearch == true }),
+            if groups == nil, goalId == nil, ids.count < wanted, !ids.contains(where: { Library.video($0)?.fromSearch == true }),
                lastBiliSearch.map({ Date().timeIntervalSince($0) > 600 }) ?? true {
                 throw ToolError(message: "收藏里合适的不到 3 个：先用 search_bilibili 在 B 站搜一下（搜索词带上需求和限制），和收藏里合适的一起凑够 3–5 个；搜了也没有合适的，再只放这几个。")
             }
@@ -115,7 +124,8 @@ extension AgentActions {
             if !Library.real.isEmpty { store.state.favVideos = Library.real }
             if !Library.found.isEmpty { store.state.foundVideos = Library.found }
             if let summary = input["summary"]?.string { say(summary) }
-            showResults(ids, title: input["title"]?.string ?? "燃脂跟练", goalId: goalId)
+            if let groups { showPlanResults(groups, title: input["title"]?.string ?? "训练计划") }
+            else { showResults(ids, title: input["title"]?.string ?? "燃脂跟练", goalId: goalId) }
             return ["ok": true, "note": waitHint]
 
         case "ask_options":

@@ -15,14 +15,23 @@ struct VideoPickerView: View {
     let ids: [String]
     let title: String
     let goalId: String?
+    /// 分天计划：按组列出候选，每组挑 1 个（nil = 普通挑选，可以多选）
+    var groups: [PlanGroup]? = nil
     private var videos: [Video] { ids.compactMap(Library.video) }
     /// 副标题：说清楚视频从哪来（收藏 / B 站搜索 / 都有），只有 1 个时换个说法
     private var subtitle: String {
+        if let groups {
+            let names = groups.map(\.label).joined(separator: "和")
+            return "\(names)各挑 1 个，按你的喜好来"
+        }
         let searched = videos.filter { $0.fromSearch == true }.count
         let from = searched == 0 ? "从你的 B 站收藏里挑出" : searched == videos.count ? "在 B 站上帮你找了" : "从收藏和 B 站上帮你找了"
         return videos.count == 1 ? "\(from) 1 个，觉得合适就加进计划" : "\(from) \(videos.count) 个，选几个想练的"
     }
     @State private var picked: [String] = []
+    /// 分天计划：每组选中的视频（组序号 → 视频 id）
+    @State private var pickedByGroup: [Int: String] = [:]
+    private var allGroupsPicked: Bool { groups.map { pickedByGroup.count == $0.count } ?? false }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -40,25 +49,45 @@ struct VideoPickerView: View {
             .padding(.leading, 8).padding(.trailing, 20).padding(.bottom, 8)
 
             ScrollView {
-                LazyVStack(spacing: 0) {
-                    ForEach(videos) { v in row(v) }
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    if let groups {
+                        // 每组一个小标题：「燃脂 · 周一、三、五 · 挑 1 个」，下面是这组的候选（同样的行）
+                        ForEach(Array(groups.enumerated()), id: \.offset) { gi, g in
+                            Text("\(g.label) · \(TimeUtil.shortDays(g.days))\(g.videoIds.count > 1 ? " · 挑 1 个" : "")")
+                                .font(.app(13, .semibold)).foregroundStyle(T.muted)
+                                .padding(.top, gi == 0 ? 6 : 22)
+                            ForEach(g.videoIds.compactMap(Library.video)) { v in
+                                row(v, on: pickedByGroup[gi] == v.id) { pickedByGroup[gi] = v.id }
+                            }
+                        }
+                    } else {
+                        ForEach(videos) { v in
+                            row(v, on: picked.contains(v.id)) {
+                                if picked.contains(v.id) { picked.removeAll { $0 == v.id } } else { picked.append(v.id) }
+                            }
+                        }
+                    }
                 }
                 .padding(.horizontal, T.margin).padding(.bottom, 20)
             }
 
             VStack {
-                Button { agent.submitVideos(picked, goalId: goalId) } label: {
+                Button {
+                    if let groups {
+                        agent.submitPlan(groups.enumerated().map { gi, g in PlanGroup(label: g.label, days: g.days, videoIds: [pickedByGroup[gi] ?? ""]) })
+                    } else { agent.submitVideos(picked, goalId: goalId) }
+                } label: {
                     HStack(spacing: 10) {
                         Text(goalId == nil ? "加入训练计划" : "换成这些视频").font(.app(15.5, .semibold))
-                        Text("\(picked.count)").font(.app(13, .bold)).foregroundStyle(T.ink)
+                        Text("\(groups == nil ? picked.count : pickedByGroup.count)").font(.app(13, .bold)).foregroundStyle(T.ink)
                             .frame(minWidth: 24, minHeight: 24).padding(.horizontal, 4)
                             .background(T.bg, in: Capsule())
                     }
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 54)
-                    .background(picked.isEmpty ? T.dashed : T.primary, in: Capsule())
+                    .background(canSubmit ? T.primary : T.dashed, in: Capsule())
                 }
-                .disabled(picked.isEmpty)
+                .disabled(!canSubmit)
                 .buttonStyle(PressableStyle())
             }
             .padding(.horizontal, T.margin).padding(.top, 12).padding(.bottom, 8)
@@ -66,8 +95,15 @@ struct VideoPickerView: View {
             .overlay(alignment: .top) { Rectangle().fill(T.line).frame(height: 1) }
         }
         .background(T.bg)
-        .onAppear { if let goalId, picked.isEmpty { picked = store.goal(goalId)?.videoIds ?? [] } }
+        .onAppear {
+            if let goalId, picked.isEmpty { picked = store.goal(goalId)?.videoIds ?? [] }
+            // 只有 1 个候选的组直接选上
+            for (gi, g) in (groups ?? []).enumerated() where g.videoIds.count == 1 && pickedByGroup[gi] == nil { pickedByGroup[gi] = g.videoIds[0] }
+        }
     }
+
+    /// 普通挑选：至少选 1 个；分天计划：每组都选了
+    private var canSubmit: Bool { groups == nil ? !picked.isEmpty : allGroupsPicked }
 
     /// 「282 万播放 · 你收藏过」：都没有就不显示
     static func meta(_ v: Video) -> String? {
@@ -81,9 +117,8 @@ struct VideoPickerView: View {
     }
 
     /// 一行视频：点封面 = 想看这个视频（播放）；点封面以外的地方（标题、要点、圆圈）= 选中 / 取消
-    private func row(_ v: Video) -> some View {
-        let on = picked.contains(v.id)
-        return HStack(alignment: .top, spacing: 14) {
+    private func row(_ v: Video, on: Bool, toggle: @escaping () -> Void) -> some View {
+        HStack(alignment: .top, spacing: 14) {
             // 播放：跳到 B 站原视频，之后可以改成在这里直接展开播放
             Button { if let u = URL(string: v.url) { openURL(u) } } label: {
                 // B 站视频封面是横的（16:9），按原比例显示，不裁成竖的；示例视频没有封面图，保持竖版占位
@@ -94,9 +129,7 @@ struct VideoPickerView: View {
             .accessibilityLabel("播放「\(v.title)」")
 
             Button {
-                withAnimation(.easeOut(duration: 0.15)) {
-                    if on { picked.removeAll { $0 == v.id } } else { picked.append(v.id) }
-                }
+                withAnimation(.easeOut(duration: 0.15)) { toggle() }
             } label: {
                 HStack(alignment: .top, spacing: 14) {
                     VStack(alignment: .leading, spacing: 8) {

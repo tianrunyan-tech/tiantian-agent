@@ -130,6 +130,15 @@ final class AgentController: ObservableObject {
         Task { await brain.onVideosPicked(ids, goalId: goalId) }
     }
 
+    /// 分天计划的挑选页：每组选好了 1 个
+    func submitPlan(_ groups: [PlanGroup]) {
+        guard !groups.isEmpty, groups.allSatisfy({ $0.videoIds.allSatisfy { !$0.isEmpty } }) else { return }
+        store.path = []
+        store.tab = .chat
+        store.push(.status("选好了：" + groups.map { "\($0.label) 1 个" }.joined(separator: "、")))
+        Task { await brain.onPlanPicked(groups) }
+    }
+
     func requestModify(_ goalId: String) {
         store.path = []
         store.tab = .chat

@@ -17,6 +17,8 @@ import SwiftUI
 enum Route: Hashable {
     /// 挑视频页：只列出 Agent 在结果卡里推荐的那几个
     case videos(ids: [String], title: String, goalId: String?)
+    /// 分天计划的挑选页：按组列出候选，每组挑 1 个
+    case planVideos(groups: [PlanGroup], title: String)
     case goal(String)
     /// 找工作：跟进详情（J4）、岗位详情（J5）
     case tracking(String)

@@ -119,10 +119,47 @@
           "requested_count": {
             "type": "integer",
             "description": "可选。天天明确说了要几个视频（比如「挑一个」「找两个」）时填这个数"
+          },
+          "groups": {
+            "type": "array",
+            "minItems": 2,
+            "items": {
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string",
+                  "description": "这组练什么，大白话，比如「燃脂」「练腰腹」"
+                },
+                "days": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 6
+                  },
+                  "description": "这组哪几天练，0=周日 … 6=周六"
+                },
+                "video_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "minItems": 1,
+                  "maxItems": 3,
+                  "description": "这组的候选，2–3 个最好，实在只找到 1 个也行"
+                }
+              },
+              "required": [
+                "label",
+                "days",
+                "video_ids"
+              ],
+              "additionalProperties": false
+            },
+            "description": "只在排分天计划时用：按组给候选视频，天天在挑选页每组挑 1 个，选完会收到「每组各选了 1 个」的事件。传了 groups 就不用传 video_ids"
           }
         },
         "required": [
-          "video_ids",
           "title",
           "summary",
           "notes"

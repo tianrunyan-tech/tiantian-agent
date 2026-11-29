@@ -46,6 +46,13 @@ final class AgentBrain {
         }
     }
 
+    func onPlanPicked(_ groups: [PlanGroup]) async {
+        let list = groups.map { g in
+            "\(g.label)（days=\(g.days)）：" + g.videoIds.compactMap(Library.video).map { "\($0.id)「\($0.title)」" }.joined(separator: "、")
+        }.joined(separator: "；")
+        await run("【App 事件】用户在挑选页每组各选了 1 个，点了「加入训练计划」：\(list)。用这些直接 create_goal（传 plan）。")
+    }
+
     func onModifyRequested(goalId: String) async {
         let title = store.goal(goalId)?.title ?? ""
         await run("【App 事件】用户在「\(title)」(goal_id=\(goalId)) 的详情页点了「修改计划」。问问 TA 想怎么改。")

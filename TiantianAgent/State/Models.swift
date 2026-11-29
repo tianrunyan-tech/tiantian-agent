@@ -68,7 +68,7 @@ struct Goal: Codable, Identifiable, Equatable {
 }
 
 /// 计划里的一组：哪几天（0=周日 … 6=周六）练什么（label，如「燃脂」「练腰腹」），用哪些视频（当天全部练）
-struct PlanGroup: Codable, Equatable {
+struct PlanGroup: Codable, Hashable {
     var label: String
     var days: [Int]
     var videoIds: [String]
@@ -130,6 +130,8 @@ enum MessageKind: Codable, Equatable {
     case time(String)
     case connect(ConnectState)
     case results(videoIds: [String], title: String, goalId: String?)
+    /// 分天计划的候选视频：每组 1–3 个，天天在挑选页每组挑 1 个
+    case planResults(groups: [PlanGroup], title: String)
     case options(prompt: String, options: [String], picked: Int?, closed: Bool, purpose: OptionPurpose, goalId: String?)
     case goal(goalId: String)
     case reminder(Reminder)
