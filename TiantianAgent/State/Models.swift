@@ -61,6 +61,32 @@ struct Goal: Codable, Identifiable, Equatable {
     var startDate: String
     /// 目标详情页的一段描述，由模型在建 / 改目标时写：总结天天的需求 + 什么时候练、每次多久、提前提醒（不写视频全名）
     var summary: String? = nil
+    /// 分天练的计划（比如一三五燃脂、二四六练腰腹）：每组是哪几天练哪些视频。
+    /// nil = 老规则：每个练习日都从 videoIds 里按 mode 选（轮换 / 全部）。
+    /// 有 plan 时，videoIds 和 days 是各组的并集，当天练哪些看 plan。
+    var plan: [PlanGroup]? = nil
+}
+
+/// 计划里的一组：哪几天（0=周日 … 6=周六）练什么（label，如「燃脂」「练腰腹」），用哪些视频（当天全部练）
+struct PlanGroup: Codable, Equatable {
+    var label: String
+    var days: [Int]
+    var videoIds: [String]
+}
+
+extension Goal {
+    /// 某天是哪一组；没有 plan 或这天不在任何组里 → nil
+    func planGroup(on weekday: Int) -> PlanGroup? { plan?.first { $0.days.contains(weekday) } }
+    /// 某个视频在周几练：「周一、三、五」；不是分天计划 → nil
+    func planDays(of videoId: String) -> String? {
+        guard let plan else { return nil }
+        let days = plan.filter { $0.videoIds.contains(videoId) }.flatMap(\.days)
+        return days.isEmpty ? nil : TimeUtil.shortDays(days)
+    }
+    /// 给模型看的一句话：「周一、三、五燃脂（BV1…）；周二、四、六练腰腹（BV2…）」
+    var planText: String? {
+        plan.map { $0.map { "\(TimeUtil.shortDays($0.days))\($0.label)（\($0.videoIds.joined(separator: ",")))" }.joined(separator: "；") }
+    }
 }
 
 struct DayRecord: Codable, Equatable {

@@ -77,11 +77,16 @@ extension AgentActions {
     }
 
     /// 问题卡 + 卡片前的定稿开场白（产品确定的原话，只替换视频个数和问题个数）
-    func askQuestions(_ questions: [FormCard.Question], videoCount: Int?) {
+    func askQuestions(_ questions: [FormCard.Question], videoCount: Int?, intro: String? = nil) {
         closePendingOptions()
-        let what = videoCount.map { $0 == 1 ? "这个视频" : "这 \($0) 个视频" } ?? "这几个视频"
-        let how = questions.count == 1 ? "还有个问题" : "还有几个问题"
-        say("好～\(what)我记下了，\(how)想跟你确认一下，可以直接选，也可以用语音或文字告诉我～")
+        if let intro, !intro.isEmpty {
+            // 还没选视频就先问（比如排分天计划前先问每次练多久）：开场白由模型写
+            say(Self.tidy(intro))
+        } else {
+            let what = videoCount.map { $0 == 1 ? "这个视频" : "这 \($0) 个视频" } ?? "这几个视频"
+            let how = questions.count == 1 ? "还有个问题" : "还有几个问题"
+            say("好～\(what)我记下了，\(how)想跟你确认一下，可以直接选，也可以用语音或文字告诉我～")
+        }
         let m = ChatMessage(kind: .form(FormCard(questions: questions)))
         store.pushMessage(m)
         store.state.pendingOptionId = m.id

@@ -161,7 +161,9 @@ struct GoalDetailView: View {
                         Cover(video: v).frame(width: v.coverURL == nil ? 60 : 104, height: v.coverURL == nil ? 80 : 58)   // B 站封面是横的（16:9）
                         VStack(alignment: .leading, spacing: 4) {
                             Text(v.title).font(.app(15, .semibold)).foregroundStyle(T.ink).multilineTextAlignment(.leading)
-                            Text("\(v.minutes) 分钟 · 已练 \(TimeUtil.timesPracticed(v.id, rec)) 次").font(.app(13)).foregroundStyle(T.muted)
+                            // 分天计划在前面标上周几练：「周一、三、五 · 31 分钟 · 已练 0 次」
+                            Text([g.planDays(of: v.id), "\(v.minutes) 分钟", "已练 \(TimeUtil.timesPracticed(v.id, rec)) 次"].compactMap { $0 }.joined(separator: " · "))
+                                .font(.app(13)).foregroundStyle(T.muted)
                         }
                         Spacer(minLength: 0)
                     }

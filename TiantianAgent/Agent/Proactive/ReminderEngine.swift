@@ -14,6 +14,8 @@ import SwiftUI
 extension AgentController {
 
     func todaysVideos(_ g: Goal, on date: Date = Date()) -> [String] {
+        // 分天计划：今天是哪一组，就推那一组的视频（一组里的全部练）
+        if let group = g.planGroup(on: TimeUtil.weekday(date)) { return group.videoIds }
         if g.mode == .all || g.videoIds.count <= 1 { return g.videoIds }
         let days = TimeUtil.cal.dateComponents([.day], from: TimeUtil.date(g.createdAt), to: TimeUtil.cal.startOfDay(for: date)).day ?? 0
         let n = g.videoIds.count

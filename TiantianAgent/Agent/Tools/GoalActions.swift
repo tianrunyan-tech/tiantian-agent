@@ -15,24 +15,36 @@ extension AgentActions {
         "\(TimeUtil.daysLabel(days))\(TimeUtil.period(TimeUtil.split(time).h))燃脂训练"
     }
 
-    func createGoal(title: String?, days: [Int], time: String, videoIds: [String], mode: TrainMode, summary: String? = nil) throws -> Goal {
+    func createGoal(title: String?, days: [Int], time: String, videoIds: [String], mode: TrainMode, summary: String? = nil, plan: [PlanGroup]? = nil) throws -> Goal {
+        // 分天计划：哪几天、哪些视频都从各组合起来，不用模型另外传
+        let (days, videoIds) = plan.map(Self.merge) ?? (days, videoIds)
         try validate(days: days, time: time, videoIds: videoIds)
+        if let plan { try validate(plan: plan) }
         let now = Date()
         let start = TimeUtil.nextScheduled(days, from: TimeUtil.addDays(now, 1))
         let g = Goal(id: "g" + String(UUID().uuidString.prefix(6)).lowercased(), section: .goals, kind: .fitness,
                      title: (title?.isEmpty == false ? title! : Self.defaultTitle(days: days, time: time)),
                      subtitle: nil, days: days.sorted(), time: time, videoIds: videoIds, mode: mode,
-                     createdAt: TimeUtil.key(now), startDate: TimeUtil.key(start), summary: summary.map(Self.tidy))
+                     createdAt: TimeUtil.key(now), startDate: TimeUtil.key(start), summary: summary.map(Self.tidy), plan: plan)
         store.state.goals.append(g)
-        store.log("建了目标「\(g.title)」：\(TimeUtil.daysLabel(g.days)) \(g.time)，视频 \(g.videoIds.joined(separator: ","))")
+        store.log("建了目标「\(g.title)」：\(g.planText ?? TimeUtil.daysLabel(g.days)) \(g.time)，视频 \(g.videoIds.joined(separator: ","))")
         ReminderService.shared.requestPermissionIfNeeded()
         ReminderService.shared.reschedule(goals: store.state.goals)
         return g
     }
 
-    func updateGoal(_ id: String, title: String? = nil, days: [Int]? = nil, time: String? = nil, videoIds: [String]? = nil, mode: TrainMode? = nil, summary: String? = nil) throws -> Goal {
+    func updateGoal(_ id: String, title: String? = nil, days: [Int]? = nil, time: String? = nil, videoIds: [String]? = nil, mode: TrainMode? = nil, summary: String? = nil, plan: [PlanGroup]? = nil) throws -> Goal {
         guard let i = store.state.goals.firstIndex(where: { $0.id == id }) else { throw ToolError(message: "找不到目标 \(id)") }
         var g = store.state.goals[i]
+        var days = days, videoIds = videoIds
+        if let plan {
+            try validate(plan: plan)
+            (days, videoIds) = Self.merge(plan)
+            g.plan = plan
+        } else if days != nil || videoIds != nil {
+            // 不按分天计划改了哪几天 / 哪些视频 → 原来的分天安排对不上了，回到普通目标
+            g.plan = nil
+        }
         try validate(days: days ?? g.days, time: time ?? g.time, videoIds: videoIds ?? g.videoIds)
         let autoTitle = g.title == Self.defaultTitle(days: g.days, time: g.time)
         if let days { g.days = days.sorted() }
@@ -57,6 +69,21 @@ extension AgentActions {
         store.log("删了目标「\(g.title)」")
         ReminderService.shared.reschedule(goals: store.state.goals)
         return g
+    }
+
+    /// 各组的天数并集、视频并集（保持出现顺序）
+    static func merge(_ plan: [PlanGroup]) -> ([Int], [String]) {
+        var ids: [String] = []
+        for id in plan.flatMap(\.videoIds) where !ids.contains(id) { ids.append(id) }
+        return (Array(Set(plan.flatMap(\.days))).sorted(), ids)
+    }
+
+    fileprivate func validate(plan: [PlanGroup]) throws {
+        guard !plan.isEmpty, plan.allSatisfy({ !$0.days.isEmpty && !$0.videoIds.isEmpty && !$0.label.isEmpty }) else {
+            throw ToolError(message: "plan 的每一组都要有 label、days 和 video_ids")
+        }
+        let all = plan.flatMap(\.days)
+        guard Set(all).count == all.count else { throw ToolError(message: "plan 里同一天只能属于一组") }
     }
 
     fileprivate func validate(days: [Int], time: String, videoIds: [String]) throws {

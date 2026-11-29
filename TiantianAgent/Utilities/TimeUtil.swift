@@ -108,7 +108,19 @@ enum TimeUtil {
         if s == Set(allDays) { return "每天" }
         if s == Set(workdays) { return "工作日" }
         if s == Set(weekend) { return "周末" }
+        // 周一开头连着的 3 天以上，合起来说：「周一到周六」，不说「每周一、二、三、四、五、六」
+        let mon = s.map { ($0 + 6) % 7 }.sorted()   // 周一 = 0 … 周日 = 6
+        if mon.count >= 3, mon.last! - mon.first! == mon.count - 1 {
+            return "\(weekNames[(mon.first! + 1) % 7])到\(weekNames[(mon.last! + 1) % 7])"
+        }
         return "每周" + days.sorted().map { String(weekNames[$0].dropFirst()) }.joined(separator: "、")
+    }
+
+    /// 「周一、三、五」：周一开头、周日放最后，不做「每天 / 工作日」这种合并（用在分天计划里）
+    static func shortDays(_ days: [Int]) -> String {
+        let names = ["日", "一", "二", "三", "四", "五", "六"]
+        let order = Array(Set(days)).sorted { ($0 + 6) % 7 < ($1 + 6) % 7 }
+        return "周" + order.map { names[$0] }.joined(separator: "、")
     }
 
     static func isScheduled(_ g: Goal, _ d: Date) -> Bool { g.days.contains(weekday(d)) }

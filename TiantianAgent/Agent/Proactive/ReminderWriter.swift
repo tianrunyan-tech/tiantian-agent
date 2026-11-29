@@ -83,7 +83,8 @@ enum ReminderWriter {
             milestone: milestones[streakIfDone], brokeStreak: broke,
             skippedYesterday: ydRec?.skipped == true, postponed: postponed,
             recentFeelings: Array(feelings), recentDiscomfort: discomfort, memory: store.state.memory.map(\.fact), goalTitle: g.title,
-            activity: activity(g.title))
+            // 分天计划按今天这组说（「燃脂」「练腰腹」），不说整个计划名
+            activity: g.planGroup(on: TimeUtil.weekday(now))?.label ?? activity(g.title))
     }
 
     static func factsText(_ f: Facts) -> String {

@@ -130,23 +130,31 @@ extension AgentActions {
                 return FormCard.Question(title: title, options: opts)
             }
             guard (1...3).contains(qs.count) else { throw ToolError(message: "questions 需要 1–3 个，每个 2–3 个选项") }
-            askQuestions(qs, videoCount: input["video_count"]?.int)
+            askQuestions(qs, videoCount: input["video_count"]?.int, intro: input["intro"]?.string)
             return ["ok": true, "note": waitHint]
 
         case "create_goal":
             if let existing = store.fitnessGoal {
                 throw ToolError(message: "已经有健身目标「\(existing.title)」(goal_id=\(existing.id))，请用 update_goal 修改")
             }
+            let plan = try Self.parsePlan(input["plan"])
             let g = try createGoal(title: input["title"]?.string, days: input["days"]?.intArray ?? [],
                                    time: input["time"]?.string ?? "", videoIds: input["video_ids"]?.stringArray ?? [],
                                    // 2 个及以下视频不问「怎么练」，固定每次一个轮着来
                                    mode: (input["video_ids"]?.stringArray?.count ?? 0) <= 2 ? .rotate
                                        : TrainMode(rawValue: input["mode"]?.string ?? "") ?? .rotate,
-                                   summary: input["summary"]?.string)
+                                   summary: input["summary"]?.string, plan: plan)
             // 定稿的确认语：从哪天开始、哪几天、几点练、提前几分钟叫
             let (h, _) = TimeUtil.split(g.time)
             let start = TimeUtil.relativeDay(TimeUtil.date(g.startDate))
-            say("建好啦～从**\(start)起，\(TimeUtil.daysLabel(g.days))\(TimeUtil.period(h)) \(TimeUtil.spoken(g.time, withPeriod: false))**练，我会提前 \(TimeUtil.remindLead) 分钟在这里叫你，把当天要练的视频直接发给你。")
+            if let plan = g.plan {
+                // 分天计划：说清楚哪几天练什么，例如「周一、三、五燃脂，周二、四、六练腰腹」
+                // 加粗的是安排本身（哪几天练什么、几点练），「明天起」不加粗
+                let which = plan.map { "**\(TimeUtil.shortDays($0.days))\($0.label)**" }.joined(separator: "，")
+                say("建好啦～从\(start)起，\(which)，都是**\(TimeUtil.period(h)) \(TimeUtil.spoken(g.time, withPeriod: false))**练。我会提前 \(TimeUtil.remindLead) 分钟在这里叫你，把当天要练的视频直接发给你。")
+            } else {
+                say("建好啦～从**\(start)起，\(TimeUtil.daysLabel(g.days))\(TimeUtil.period(h)) \(TimeUtil.spoken(g.time, withPeriod: false))**练，我会提前 \(TimeUtil.remindLead) 分钟在这里叫你，把当天要练的视频直接发给你。")
+            }
             showGoalCard(g.id)
             return ["ok": true, "goal_id": g.id, "title": g.title, "first_practice_date": g.startDate,
                     "note": "确认语和目标卡已显示。本轮到此结束：不要再输出任何文字。"]
@@ -154,13 +162,13 @@ extension AgentActions {
         case "update_goal":
             guard let id = input["goal_id"]?.string else { throw ToolError(message: "缺少 goal_id") }
             // 改了时间、频率、视频或练法，详情页描述也要跟着改，不然会对不上
-            let changesPlan = ["days", "time", "video_ids", "mode"].contains { input[$0] != nil }
+            let changesPlan = ["days", "time", "video_ids", "mode", "plan"].contains { input[$0] != nil }
             if changesPlan, (input["summary"]?.string ?? "").isEmpty {
                 throw ToolError(message: "改了 days / time / video_ids / mode 时，要同时传新的 summary（目标详情页的描述）")
             }
             let g = try updateGoal(id, title: input["title"]?.string, days: input["days"]?.intArray, time: input["time"]?.string,
                                    videoIds: input["video_ids"]?.stringArray, mode: input["mode"]?.string.flatMap(TrainMode.init),
-                                   summary: input["summary"]?.string)
+                                   summary: input["summary"]?.string, plan: try Self.parsePlan(input["plan"]))
             return ["ok": true, "goal_id": g.id, "title": g.title, "days": g.days, "time": g.time, "video_ids": g.videoIds, "mode": g.mode.rawValue]
 
         case "delete_goal":
@@ -317,5 +325,18 @@ extension AgentActions {
         if n.isEmpty || norm(title) == n { return nil }   // 用标题里的词提炼亮点可以，整句照抄标题不行
         if p.range(of: #"^约?\s*\d+\s*(分钟|min|分)$"#, options: [.regularExpression, .caseInsensitive]) != nil { return nil }
         return p
+    }
+}
+
+extension AgentActions {
+    /// create_goal / update_goal 的 plan：[{label, days, video_ids}]；没传返回 nil
+    static func parsePlan(_ v: JSONValue?) throws -> [PlanGroup]? {
+        guard let arr = v?.array, !arr.isEmpty else { return nil }
+        return try arr.map { g in
+            guard let label = g["label"]?.string, let days = g["days"]?.intArray, let ids = g["video_ids"]?.stringArray else {
+                throw ToolError(message: "plan 的每一组需要 label、days、video_ids")
+            }
+            return PlanGroup(label: label, days: days.sorted(), videoIds: ids)
+        }
     }
 }
