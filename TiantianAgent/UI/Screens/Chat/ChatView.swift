@@ -2,7 +2,7 @@
 // UI/Screens/Chat/ChatView.swift
 //
 // 【层】UI / Screens（页面）
-// 【职责】对话页：顶部浮动头像（小人 + 名字，背后半透明模糊）、消息列表、输入框、回到底部按钮。
+// 【职责】对话页：顶部标题栏、消息列表、输入框、回到底部按钮。
 //         往上翻记录时，Agent 的新消息不会把人拽回底部。
 // ──────────────────────────────────────────────────────────────
 
@@ -16,17 +16,15 @@ struct ChatView: View {
     /// - 用户自己滚回底部 / 点回到底部按钮 / 自己发消息 → 开
     @State private var following = true
     @State private var viewportHeight: CGFloat = 0
-    /// 状态栏高度：消息列表延伸到了状态栏底下，顶部留白要把它算上
-    @State private var safeTop: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 0) {
+            header
             ScrollViewReader { proxy in
                 ScrollView {
                     MessageList(messages: store.state.messages, typing: store.typing)
                         .padding(.horizontal, T.margin)
-                        // 顶部头像浮在消息上面，留出它的高度，最早的消息不会被挡住
-                        .padding(.top, safeTop + Self.headerHeight + 8)
+                        .padding(.top, 8)
                         .padding(.bottom, 12)
                     Color.clear.frame(height: 1).id("bottom")
                         .background(GeometryReader { g in
@@ -34,8 +32,6 @@ struct ChatView: View {
                         })
                 }
                 .coordinateSpace(name: "chat")
-                // 消息能滚到状态栏底下，被顶部模糊盖住（内容本身仍从安全区下面开始）
-                .ignoresSafeArea(edges: .top)
                 .background(GeometryReader { g in
                     Color.clear
                         .onAppear { viewportHeight = g.size.height }
@@ -76,17 +72,10 @@ struct ChatView: View {
                             .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
                 }
-                // 顶部头像浮在消息列表上：消息可以滚到它下面，被模糊遮住
-                .overlay(alignment: .top) { header }
             }
             Composer()
         }
         .background(T.bg)
-        .background(GeometryReader { g in
-            Color.clear
-                .onAppear { safeTop = g.safeAreaInsets.top }
-                .onChange(of: g.safeAreaInsets.top) { _, t in safeTop = t }
-        })
     }
 
     private var lastIsUser: Bool {
@@ -102,57 +91,21 @@ struct ChatView: View {
         }
     }
 
-    /// 一层毛玻璃：从顶上满强度，平滑淡到整块高度的 until 处
-    private func blurLayer(until: CGFloat) -> some View {
-        Rectangle().fill(.ultraThinMaterial)
-            .mask(LinearGradient(stops: [
-                .init(color: .black, location: 0),
-                .init(color: .black.opacity(0.6), location: until * 0.55),
-                .init(color: .clear, location: until),
-            ], startPoint: .top, endPoint: .bottom))
-    }
-
-    /// 头像 + 名字整块的高度（不含状态栏）
-    static let headerHeight: CGFloat = 96
-
-    /// 顶部：小人居中，名字胶囊压在小人下沿；背后是从上往下渐隐的模糊，延伸到状态栏
     private var header: some View {
-        VStack(spacing: -12) {
-            Image("Avatar").resizable().scaledToFit()
-                .frame(width: 72, height: 72)
-                .accessibilityHidden(true)
-            Text("天天")
-                .font(.app(15, .semibold)).foregroundStyle(T.ink)
-                .padding(.horizontal, 16).frame(height: 30)
-                .background(.regularMaterial, in: Capsule())
-                .overlay(Capsule().strokeBorder(T.line, lineWidth: 1))
-                .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
-        }
-        .padding(.top, 2)
-        .frame(maxWidth: .infinity)
-        .frame(height: Self.headerHeight, alignment: .top)
-        .background(alignment: .top) {
-            // 渐变模糊：从屏幕最顶上开始，越往上越糊、越往下越清楚，一路淡到头像下面，
-            // 整块没有实底色、没有分界线，看起来还是同一个对话界面。
-            // SwiftUI 没有现成的渐进模糊，用三层很薄的毛玻璃叠：每层遮罩到的范围不同，顶上叠得最多、最糊。
-            GeometryReader { g in
-                let h = g.safeAreaInsets.top + Self.headerHeight + 56
-                ZStack(alignment: .top) {
-                    blurLayer(until: 1.0)
-                    blurLayer(until: 0.7)
-                    blurLayer(until: 0.45)
-                    // 很淡的一层底色，只让状态栏的字看得清
-                    LinearGradient(colors: [T.bg.opacity(0.35), T.bg.opacity(0)], startPoint: .top, endPoint: .bottom)
-                        .frame(height: g.safeAreaInsets.top + 20)
-                }
-                .frame(height: h, alignment: .top)
-                .offset(y: -g.safeAreaInsets.top)
+        HStack(spacing: 10) {
+            Image("Avatar").resizable().scaledToFit().frame(width: 38, height: 38)
+            Text("天天的个人助理").font(.app(16, .semibold)).foregroundStyle(T.ink)
+            Spacer()
+            // 设计稿里「更多菜单（待定义）」
+            Button { store.showToast("更多功能即将上线") } label: {
+                Image(systemName: "ellipsis").font(.system(size: 18, weight: .bold)).foregroundStyle(T.ink)
+                    .frame(width: 44, height: 44).contentShape(Rectangle())
             }
-            .allowsHitTesting(false)
+            .accessibilityLabel("更多")
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("天天")
-        .accessibilityAddTraits(.isHeader)
+        .padding(.leading, 16).padding(.trailing, 8)
+        .frame(height: 50)
+        .background(T.bg)
     }
 }
 
