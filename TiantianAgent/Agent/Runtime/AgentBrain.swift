@@ -70,6 +70,7 @@ final class AgentBrain {
         store.holdCards = true
         defer { store.flushHeldCards() }
 
+        var emptyRetries = 0
         for _ in 0..<maxSteps {
             store.typing = true
             let resp: JSONValue
@@ -84,6 +85,15 @@ final class AgentBrain {
 
             guard let msg = resp["choices"]?.array?.first?["message"] else {
                 store.push(.error("模型返回格式不对"))
+                return
+            }
+            // 模型偶尔会返回空内容（不说话也不调工具，比如推理把 token 用完了）。
+            // 以前这里会直接结束这一轮，界面一直停在「稍等哦」。现在不存进历史，原样重试；连着两次都空就明确告诉用户。
+            let emptyText = (msg["content"]?.string ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            if emptyText, msg["tool_calls"]?.array?.isEmpty != false, (msg["refusal"]?.string ?? "").isEmpty {
+                emptyRetries += 1
+                if emptyRetries <= 2 { continue }
+                store.push(.error("这一步卡住了，再跟我说一次试试？"))
                 return
             }
             // 原样存回历史（tool_calls 必须保留，后面的 tool 消息要对应上）

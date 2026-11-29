@@ -48,7 +48,7 @@ struct LLMClient {
         var body: [String: JSONValue] = [
             "model": .string(model),
             "messages": .array(messages),
-            "max_tokens": .number(8000),
+            "max_tokens": .number(16000),
         ]
         if isReasoningModel { body["reasoning"] = .object(["effort": .string(effort)]) }
         if let tools { body["tools"] = tools }
