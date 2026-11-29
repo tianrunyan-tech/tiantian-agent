@@ -22,7 +22,9 @@ struct ChatView: View {
             header
             ScrollViewReader { proxy in
                 ScrollView {
-                    MessageList(messages: store.state.messages, typing: store.typing)
+                    // 「…」在整轮 Agent 工作期间一直显示（agentBusy），不随每一步请求闪现闪灭：
+                    // 以前每步都要出现再消失，对话高度来回变，画面跟着上下跳
+                    MessageList(messages: store.state.messages, typing: store.typing || store.agentBusy)
                         .padding(.horizontal, T.margin)
                         .padding(.top, 8)
                         .padding(.bottom, 12)
@@ -53,7 +55,9 @@ struct ChatView: View {
                     if lastIsUser { following = true }
                     if following { scrollDown(proxy) }
                 }
-                .onChange(of: store.typing) { _, _ in if following { scrollDown(proxy) } }
+                .onChange(of: store.typing || store.agentBusy) { _, _ in if following { scrollDown(proxy) } }
+                // 卡片自己变高变矮（连接卡读收藏中→已连接、选项被选中等）：停在底部时跟着贴底，免得底下空出一块
+                .onChange(of: store.state.messages) { _, _ in if following { scrollDown(proxy) } }
                 .onChange(of: store.state.records) { _, _ in if following { scrollDown(proxy) } }
                 // 初次进入靠 defaultScrollAnchor(.bottom) 停在底部。
                 // 不要在 onAppear 里立刻 scrollTo：冷启动时 LazyVStack 还没量完高度，立刻滚会停在空白处、消息整块不显示。
