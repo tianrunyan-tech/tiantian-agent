@@ -9,12 +9,13 @@
 //         - 当前账号：api.bilibili.com/x/web-interface/nav → mid
 //         - 收藏夹列表：/x/v3/fav/folder/created/list-all?up_mid=
 //         - 收藏夹内容：/x/v3/fav/resource/list?media_id=&pn=&ps=20 → 标题、封面、时长（秒）、UP 主、简介
-//         - 搜视频（收藏里没有合适的时）：/x/web-interface/search/type?search_type=video&keyword=
-//           不用登录，但要先打开一次 www.bilibili.com 拿访客 cookie（buvid3），否则会被拦
+//         - 搜视频（收藏里没有合适的时）：/x/web-interface/wbi/search/type?search_type=video&keyword=
+//           不用登录，但要先打开一次 www.bilibili.com 拿访客 cookie（buvid3），并且带 wbi 签名（见下面 wbiSign），否则会被拦
 // 【限制】只读，不改动收藏；最多读 maxVideos 个；失效视频跳过。
 // ──────────────────────────────────────────────────────────────
 
 import Foundation
+import CryptoKit
 
 enum Bilibili {
     static let maxVideos = 300
@@ -83,10 +84,13 @@ enum Bilibili {
             req.setValue(desktopUA, forHTTPHeaderField: "User-Agent")
             _ = try? await session.data(for: req)
         }
-        let kw = keyword.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? keyword
-        let r = try await get("https://api.bilibili.com/x/web-interface/search/type?search_type=video&keyword=\(kw)&page=1")
+        let query = try await wbiSign(["search_type": "video", "keyword": keyword, "page": "1"])
+        let r = try await get("https://api.bilibili.com/x/web-interface/wbi/search/type?\(query)")
         guard (r["code"] as? Int) == 0 else { throw BiliError("B 站搜索暂时用不了") }
-        let items = ((r["data"] as? [String: Any])?["result"] as? [[String: Any]]) ?? []
+        let data = r["data"] as? [String: Any]
+        // 被风控时 code 仍是 0，但只返回 v_voucher（要人机验证）、没有结果。我们不做验证，按「这次搜不了」处理
+        if data?["v_voucher"] != nil, data?["result"] == nil { throw BiliError("B 站要求人机验证") }
+        let items = (data?["result"] as? [[String: Any]]) ?? []
         func clean(_ s: String) -> String {
             s.replacingOccurrences(of: "<[^>]+>", with: "", options: .regularExpression)
                 .replacingOccurrences(of: "&amp;", with: "&").replacingOccurrences(of: "&quot;", with: "\"")
@@ -105,6 +109,48 @@ enum Bilibili {
                          intro: (m["description"] as? String).map { String(clean($0).prefix(120)) },
                          fromSearch: true, plays: m["play"] as? Int)
         }.prefix(limit).map { $0 }
+    }
+
+    // MARK: wbi 签名（B 站网页端搜索接口要求每个请求带签名，否则会被风控拦掉）
+    //
+    // 做法和 B 站网页一致：
+    //   1. 从 nav 接口拿 wbi_img 的两个图片文件名（img_key、sub_key），按固定顺序表打乱后取前 32 位 → mixin key
+    //   2. 参数加上 wts（当前秒数），按 key 排序、去掉 !'()* 、URL 编码后拼起来
+    //   3. w_rid = md5(拼好的参数 + mixin key)
+    // key 每天会换，这里缓存 6 小时。
+
+    private static let mixinTab = [46, 47, 18, 2, 53, 8, 23, 32, 15, 50, 10, 31, 58, 3, 45, 35, 27, 43, 5, 49,
+                                   33, 9, 42, 19, 29, 28, 14, 39, 12, 38, 41, 13, 37, 48, 7, 16, 24, 55, 40, 61,
+                                   26, 17, 0, 1, 60, 51, 30, 4, 22, 25, 54, 21, 56, 59, 6, 63, 57, 62, 11, 36,
+                                   20, 34, 44, 52]
+    nonisolated(unsafe) private static var mixinKey: (key: String, at: Date)?
+
+    private static func currentMixinKey() async throws -> String {
+        if let m = mixinKey, Date().timeIntervalSince(m.at) < 6 * 3600 { return m.key }
+        let nav = try await get("https://api.bilibili.com/x/web-interface/nav")   // 没登录也会返回 wbi_img
+        guard let img = (nav["data"] as? [String: Any])?["wbi_img"] as? [String: Any],
+              let imgURL = img["img_url"] as? String, let subURL = img["sub_url"] as? String
+        else { throw BiliError("拿不到 B 站搜索签名") }
+        func stem(_ u: String) -> String { ((u as NSString).lastPathComponent as NSString).deletingPathExtension }
+        let raw = Array(stem(imgURL) + stem(subURL))
+        let key = String(mixinTab.compactMap { $0 < raw.count ? raw[$0] : nil }.prefix(32))
+        mixinKey = (key, Date())
+        return key
+    }
+
+    /// 返回带 wts 和 w_rid 的查询串
+    private static func wbiSign(_ params: [String: String]) async throws -> String {
+        let key = try await currentMixinKey()
+        var p = params
+        p["wts"] = String(Int(Date().timeIntervalSince1970))
+        // 和 JS 的 encodeURIComponent 一致：只保留 ASCII 字母数字和 -_.~（空格编码成 %20）
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-_.~")
+        let query = p.keys.sorted().map { k -> String in
+            let v = p[k]!.filter { !"!'()*".contains($0) }
+            return "\(k)=\(v.addingPercentEncoding(withAllowedCharacters: allowed) ?? v)"
+        }.joined(separator: "&")
+        let rid = Insecure.MD5.hash(data: Data((query + key).utf8)).map { String(format: "%02x", $0) }.joined()
+        return query + "&w_rid=" + rid
     }
 
     // MARK: 读收藏
