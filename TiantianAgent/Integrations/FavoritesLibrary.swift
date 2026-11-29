@@ -56,7 +56,7 @@ enum Library {
     /// 模型挑视频时写的要点存进真实视频（示例数据自带要点，不改）
     static func setNotes(_ id: String, reasons: [String], short: String?) {
         func apply(_ v: inout Video) {
-            if !reasons.isEmpty { v.reasons = reasons }
+            v.reasons = reasons   // 可以是空的：标题已经说清楚了就不另外写要点
             if let short, !short.isEmpty { v.short = short }
         }
         if let i = real.firstIndex(where: { $0.id == id }) { apply(&real[i]) }

@@ -376,15 +376,23 @@ private struct ResultsCard: View {
     var body: some View {
         let vids = ids.compactMap(Library.video)
         let mins = vids.map(\.minutes)
-        // 缩略图一排最多 4 格：不超过 4 个就全部展开；超过 4 个显示前 3 个 + 「+剩余数」
-        let shown = vids.count <= 4 ? Array(vids) : Array(vids.prefix(3))
+        // B 站视频封面是横的（16:9）：一排最多 2 个，超过 2 个显示前 2 个 + 「+剩余数」窄格
+        // 示例视频（竖版占位）：一排最多 4 格，超过 4 个显示前 3 个 + 「+剩余数」
+        let landscape = vids.contains { $0.coverURL != nil }
+        let cap = landscape ? 2 : 4
+        let shown = vids.count <= cap ? Array(vids) : Array(vids.prefix(cap == 2 ? 2 : 3))
         let more = vids.count - shown.count
         Button { store.path.append(.videos(ids: ids, title: title, goalId: goalId)) } label: {
             VStack(alignment: .leading, spacing: 14) {
                 HStack(spacing: 8) {
-                    ForEach(shown) { v in Cover(video: v, badge: v.durationText).frame(height: 104) }
+                    ForEach(shown) { v in
+                        if landscape { Cover(video: v, badge: v.durationText).aspectRatio(16 / 9, contentMode: .fit) }
+                        else { Cover(video: v, badge: v.durationText).frame(height: 104) }
+                    }
                     if more > 0 {
-                        RoundedRectangle(cornerRadius: 14, style: .continuous).fill(T.bg).frame(height: 104)
+                        RoundedRectangle(cornerRadius: 14, style: .continuous).fill(T.bg)
+                            .frame(width: landscape ? 56 : nil, height: landscape ? nil : 104)
+                            .frame(maxHeight: landscape ? .infinity : nil)
                             .overlay { Text("+\(more)").font(.app(15, .semibold)).foregroundStyle(T.muted) }
                     }
                 }
@@ -609,7 +617,7 @@ private struct ReminderVideos: View {
                             Button { if let u = URL(string: v.url) { openURL(u) } } label: {
                                 VStack(alignment: .leading, spacing: 8) {
                                     Cover(video: v, badge: n > 1 ? "\(i + 1)/\(n)" : v.durationText, badgeLeading: true, hint: v.coverURL == nil ? "视频封面" : nil, playSize: 22)
-                                        .aspectRatio(3 / 4, contentMode: .fit)
+                                        .aspectRatio(v.coverURL == nil ? 3 / 4 : 16 / 9, contentMode: .fit)   // B 站封面是横的
                                     Text(v.title).appText(13, .semibold, lineHeight: 1.45).foregroundStyle(T.ink)
                                         .lineLimit(2, reservesSpace: true).padding(.horizontal, 6)
                                 }

@@ -158,7 +158,7 @@ struct GoalDetailView: View {
             ForEach(g.videoIds.compactMap(Library.video)) { v in
                 Button { if let u = URL(string: v.url) { openURL(u) } } label: {
                     HStack(spacing: 14) {
-                        Cover(video: v).frame(width: 60, height: 80)
+                        Cover(video: v).frame(width: v.coverURL == nil ? 60 : 104, height: v.coverURL == nil ? 80 : 58)   // B 站封面是横的（16:9）
                         VStack(alignment: .leading, spacing: 4) {
                             Text(v.title).font(.app(15, .semibold)).foregroundStyle(T.ink).multilineTextAlignment(.leading)
                             Text("\(v.minutes) 分钟 · 已练 \(TimeUtil.timesPracticed(v.id, rec)) 次").font(.app(13)).foregroundStyle(T.muted)

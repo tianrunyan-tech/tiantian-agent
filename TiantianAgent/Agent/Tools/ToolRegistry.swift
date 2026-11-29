@@ -96,7 +96,8 @@ extension AgentActions {
             // 模型给每个视频写的要点（真实收藏没有现成的特点），存进视频，挑选页和提醒里用
             for n in input["notes"]?.array ?? [] {
                 guard let vid = n["id"]?.string else { continue }
-                Library.setNotes(vid, reasons: (n["points"]?.stringArray ?? []).map { Self.tidy($0).replacingOccurrences(of: #"\s*·\s*"#, with: " · ", options: .regularExpression) }, short: n["short"]?.string.map(Self.tidy))
+                let title = Library.video(vid)?.title ?? ""
+                Library.setNotes(vid, reasons: Self.trimPoints(n["points"]?.stringArray ?? [], title: title), short: n["short"]?.string.map(Self.tidy))
             }
             if !Library.real.isEmpty { store.state.favVideos = Library.real }
             if !Library.found.isEmpty { store.state.foundVideos = Library.found }
@@ -291,5 +292,24 @@ extension AgentActions {
         default:
             throw ToolError(message: "未知工具 \(name)")
         }
+    }
+}
+
+extension AgentActions {
+    /// 挑选页的要点：去掉时长（封面角标已有）和标题里已经说了的内容，最多 2 条
+    static func trimPoints(_ points: [String], title: String) -> [String] {
+        func norm(_ s: String) -> String { s.lowercased().filter { !$0.isWhitespace && !"·|｜-–—,，、/()（）【】".contains($0) } }
+        let t = norm(title)
+        let out = points.compactMap { p -> String? in
+            let parts = tidy(p).components(separatedBy: "·").map { $0.trimmingCharacters(in: .whitespaces) }.filter { part in
+                let n = norm(part)
+                if n.isEmpty || t.contains(n) { return false }
+                // 时长：「10 分钟」「约 10min」之类
+                if part.range(of: #"^约?\s*\d+\s*(分钟|min|分)$"#, options: [.regularExpression, .caseInsensitive]) != nil { return false }
+                return true
+            }
+            return parts.isEmpty ? nil : parts.joined(separator: " · ")
+        }
+        return Array(out.prefix(2))
     }
 }
