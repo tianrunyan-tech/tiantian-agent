@@ -2,7 +2,7 @@
 // UI/Screens/Chat/ChatView.swift
 //
 // 【层】UI / Screens（页面）
-// 【职责】对话页：顶部标题栏、消息列表、输入框、回到底部按钮。
+// 【职责】对话页：顶部浮动头像（小人 + 名字，背后半透明模糊）、消息列表、输入框、回到底部按钮。
 //         往上翻记录时，Agent 的新消息不会把人拽回底部。
 // ──────────────────────────────────────────────────────────────
 
@@ -16,15 +16,17 @@ struct ChatView: View {
     /// - 用户自己滚回底部 / 点回到底部按钮 / 自己发消息 → 开
     @State private var following = true
     @State private var viewportHeight: CGFloat = 0
+    /// 状态栏高度：消息列表延伸到了状态栏底下，顶部留白要把它算上
+    @State private var safeTop: CGFloat = 0
 
     var body: some View {
         VStack(spacing: 0) {
-            header
             ScrollViewReader { proxy in
                 ScrollView {
                     MessageList(messages: store.state.messages, typing: store.typing)
                         .padding(.horizontal, T.margin)
-                        .padding(.top, 8)
+                        // 顶部头像浮在消息上面，留出它的高度，最早的消息不会被挡住
+                        .padding(.top, safeTop + Self.headerHeight + 8)
                         .padding(.bottom, 12)
                     Color.clear.frame(height: 1).id("bottom")
                         .background(GeometryReader { g in
@@ -32,6 +34,8 @@ struct ChatView: View {
                         })
                 }
                 .coordinateSpace(name: "chat")
+                // 消息能滚到状态栏底下，被顶部模糊盖住（内容本身仍从安全区下面开始）
+                .ignoresSafeArea(edges: .top)
                 .background(GeometryReader { g in
                     Color.clear
                         .onAppear { viewportHeight = g.size.height }
@@ -72,10 +76,17 @@ struct ChatView: View {
                             .transition(.scale(scale: 0.6).combined(with: .opacity))
                     }
                 }
+                // 顶部头像浮在消息列表上：消息可以滚到它下面，被模糊遮住
+                .overlay(alignment: .top) { header }
             }
             Composer()
         }
         .background(T.bg)
+        .background(GeometryReader { g in
+            Color.clear
+                .onAppear { safeTop = g.safeAreaInsets.top }
+                .onChange(of: g.safeAreaInsets.top) { _, t in safeTop = t }
+        })
     }
 
     private var lastIsUser: Bool {
@@ -91,21 +102,48 @@ struct ChatView: View {
         }
     }
 
+    /// 头像 + 名字整块的高度（不含状态栏）
+    static let headerHeight: CGFloat = 96
+
+    /// 顶部：小人居中，名字胶囊压在小人下沿；背后是从上往下渐隐的模糊，延伸到状态栏
     private var header: some View {
-        HStack(spacing: 10) {
-            Image("Avatar").resizable().scaledToFit().frame(width: 38, height: 38)
-            Text("天天的个人助理").font(.app(16, .semibold)).foregroundStyle(T.ink)
-            Spacer()
-            // 设计稿里「更多菜单（待定义）」
-            Button { store.showToast("更多功能即将上线") } label: {
-                Image(systemName: "ellipsis").font(.system(size: 18, weight: .bold)).foregroundStyle(T.ink)
-                    .frame(width: 44, height: 44).contentShape(Rectangle())
-            }
-            .accessibilityLabel("更多")
+        VStack(spacing: -12) {
+            Image("Avatar").resizable().scaledToFit()
+                .frame(width: 72, height: 72)
+                .accessibilityHidden(true)
+            Text("天天")
+                .font(.app(15, .semibold)).foregroundStyle(T.ink)
+                .padding(.horizontal, 16).frame(height: 30)
+                .background(.regularMaterial, in: Capsule())
+                .overlay(Capsule().strokeBorder(T.line, lineWidth: 1))
+                .shadow(color: .black.opacity(0.06), radius: 6, y: 2)
         }
-        .padding(.leading, 16).padding(.trailing, 8)
-        .frame(height: 50)
-        .background(T.bg)
+        .padding(.top, 2)
+        .frame(maxWidth: .infinity)
+        .frame(height: Self.headerHeight, alignment: .top)
+        .background(alignment: .top) {
+            // 模糊层比头像区域再往下多一截，靠渐变慢慢淡出，不出现硬边；
+            // 再叠一层半透明底色，让头像背后的文字更淡，不抢小人的视线
+            let fade = LinearGradient(stops: [
+                .init(color: .black, location: 0),
+                .init(color: .black, location: 0.72),
+                .init(color: .clear, location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+            // 高度要把状态栏也算上（这一层延伸到了屏幕最顶上）
+            GeometryReader { g in
+                ZStack {
+                    Rectangle().fill(.regularMaterial)
+                    T.bg.opacity(0.6)
+                }
+                .mask(fade)
+                .frame(height: g.safeAreaInsets.top + Self.headerHeight + 36)
+                .offset(y: -g.safeAreaInsets.top)
+            }
+            .allowsHitTesting(false)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("天天")
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
