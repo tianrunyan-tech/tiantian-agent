@@ -63,6 +63,11 @@ enum Library {
         if let i = found.firstIndex(where: { $0.id == id }) { apply(&found[i]) }
     }
 
+    static func setPlays(_ id: String, _ n: Int) {
+        if let i = real.firstIndex(where: { $0.id == id }) { real[i].plays = n }
+        if let i = found.firstIndex(where: { $0.id == id }) { found[i].plays = n }
+    }
+
     static func search(_ query: String, limit: Int = 80) -> [Video] {
         let q = query.lowercased()
         if !real.isEmpty {

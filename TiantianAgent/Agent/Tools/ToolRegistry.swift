@@ -96,6 +96,14 @@ extension AgentActions {
                 throw ToolError(message: "收藏里合适的不到 3 个：先用 search_bilibili 在 B 站搜一下（搜索词带上需求和限制），和收藏里合适的一起凑够 3–5 个；搜了也没有合适的，再只放这几个。")
             }
             if let goalId, store.goal(goalId) == nil { throw ToolError(message: "找不到目标 \(goalId)") }
+            // 挑选页要显示播放量：之前读的收藏可能还没有播放量，现在补上（最多 5 个，并行，失败就不显示）
+            let missing = ids.filter { id in (Library.video(id).map { $0.coverURL != nil && $0.plays == nil }) ?? false }
+            if !missing.isEmpty {
+                await withTaskGroup(of: (String, Int?).self) { g in
+                    for id in missing { g.addTask { (id, await Bilibili.plays(id)) } }
+                    for await (id, n) in g { if let n { Library.setPlays(id, n) } }
+                }
+            }
             // 模型给每个视频写的要点（真实收藏没有现成的特点），存进视频，挑选页和提醒里用
             var usedPicks = Set<String>()
             for n in input["notes"]?.array ?? [] {
@@ -301,12 +309,12 @@ extension AgentActions {
 }
 
 extension AgentActions {
-    /// 挑选页的区分点：空的、只是标题里原话的、只写了时长的都不显示
+    /// 挑选页的亮点：空的、整句照抄标题的、只写了时长的都不显示
     static func cleanPick(_ raw: String, title: String) -> String? {
         let p = tidy(raw)
         func norm(_ s: String) -> String { s.lowercased().filter { !$0.isWhitespace && !"·|｜-–—,，、/()（）【】。！!".contains($0) } }
         let n = norm(p)
-        if n.isEmpty || norm(title).contains(n) { return nil }
+        if n.isEmpty || norm(title) == n { return nil }   // 用标题里的词提炼亮点可以，整句照抄标题不行
         if p.range(of: #"^约?\s*\d+\s*(分钟|min|分)$"#, options: [.regularExpression, .caseInsensitive]) != nil { return nil }
         return p
     }

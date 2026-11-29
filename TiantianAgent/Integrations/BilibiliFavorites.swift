@@ -153,6 +153,12 @@ enum Bilibili {
         return query + "&w_rid=" + rid
     }
 
+    /// 单个视频的播放量（/x/web-interface/view，不用登录、不用签名）；拿不到就是 nil
+    static func plays(_ bvid: String) async -> Int? {
+        guard let r = try? await get("https://api.bilibili.com/x/web-interface/view?bvid=\(bvid)") else { return nil }
+        return ((r["data"] as? [String: Any])?["stat"] as? [String: Any])?["view"] as? Int
+    }
+
     // MARK: 读收藏
 
     /// 读天天所有收藏夹里的视频（按收藏夹顺序、每个收藏夹里从新到旧），返回总收藏数和视频
