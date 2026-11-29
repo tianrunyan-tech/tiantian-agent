@@ -75,7 +75,9 @@ struct VideoPickerView: View {
         return HStack(alignment: .top, spacing: 14) {
             // 播放：跳到 B 站原视频，之后可以改成在这里直接展开播放
             Button { if let u = URL(string: v.url) { openURL(u) } } label: {
-                Cover(video: v, badge: v.durationText, hint: v.coverURL == nil ? "封面" : nil, playSize: 20).frame(width: 92, height: 122)
+                // B 站视频封面是横的（16:9），按原比例显示，不裁成竖的；示例视频没有封面图，保持竖版占位
+                Cover(video: v, badge: v.durationText, hint: v.coverURL == nil ? "封面" : nil, playSize: 20)
+                    .frame(width: v.coverURL == nil ? 92 : 144, height: v.coverURL == nil ? 122 : 81)
             }
             .buttonStyle(PressableStyle())
             .accessibilityLabel("播放「\(v.title)」")
@@ -87,7 +89,9 @@ struct VideoPickerView: View {
             } label: {
                 HStack(alignment: .top, spacing: 14) {
                     VStack(alignment: .leading, spacing: 8) {
+                        // 横封面占的宽度多，标题最多 3 行，免得 B 站的长标题把一行撑得很高
                         Text(v.title).appText(15, .semibold, lineHeight: 1.45).foregroundStyle(T.ink).multilineTextAlignment(.leading)
+                            .lineLimit(3)
                         VStack(alignment: .leading, spacing: 5) {
                             ForEach(v.reasons, id: \.self) { r in
                                 HStack(alignment: .firstTextBaseline, spacing: 8) {
