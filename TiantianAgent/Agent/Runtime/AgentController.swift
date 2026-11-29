@@ -124,7 +124,8 @@ final class AgentController: ObservableObject {
             _ = try? actions.updateGoal(goalId, videoIds: ids)
             store.push(.status("训练视频已更新为 \(ids.count) 个"))
         } else {
-            store.push(.status("\(ids.count) 个视频已加入训练计划"))
+            // 这时目标还没建（要先问完频率和时间），不说「已加入计划」，免得天天以为已经加好了
+            store.push(.status("选好了 \(ids.count) 个视频"))
         }
         Task { await brain.onVideosPicked(ids, goalId: goalId) }
     }
