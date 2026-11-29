@@ -102,6 +102,16 @@ struct ChatView: View {
         }
     }
 
+    /// 一层毛玻璃：从顶上满强度，平滑淡到整块高度的 until 处
+    private func blurLayer(until: CGFloat) -> some View {
+        Rectangle().fill(.ultraThinMaterial)
+            .mask(LinearGradient(stops: [
+                .init(color: .black, location: 0),
+                .init(color: .black.opacity(0.6), location: until * 0.55),
+                .init(color: .clear, location: until),
+            ], startPoint: .top, endPoint: .bottom))
+    }
+
     /// 头像 + 名字整块的高度（不含状态栏）
     static let headerHeight: CGFloat = 96
 
@@ -122,21 +132,20 @@ struct ChatView: View {
         .frame(maxWidth: .infinity)
         .frame(height: Self.headerHeight, alignment: .top)
         .background(alignment: .top) {
-            // 模糊层比头像区域再往下多一截，靠渐变慢慢淡出，不出现硬边；
-            // 再叠一层半透明底色，让头像背后的文字更淡，不抢小人的视线
-            let fade = LinearGradient(stops: [
-                .init(color: .black, location: 0),
-                .init(color: .black, location: 0.72),
-                .init(color: .clear, location: 1),
-            ], startPoint: .top, endPoint: .bottom)
-            // 高度要把状态栏也算上（这一层延伸到了屏幕最顶上）
+            // 渐变模糊：从屏幕最顶上开始，越往上越糊、越往下越清楚，一路淡到头像下面，
+            // 整块没有实底色、没有分界线，看起来还是同一个对话界面。
+            // SwiftUI 没有现成的渐进模糊，用三层很薄的毛玻璃叠：每层遮罩到的范围不同，顶上叠得最多、最糊。
             GeometryReader { g in
-                ZStack {
-                    Rectangle().fill(.regularMaterial)
-                    T.bg.opacity(0.6)
+                let h = g.safeAreaInsets.top + Self.headerHeight + 56
+                ZStack(alignment: .top) {
+                    blurLayer(until: 1.0)
+                    blurLayer(until: 0.7)
+                    blurLayer(until: 0.45)
+                    // 很淡的一层底色，只让状态栏的字看得清
+                    LinearGradient(colors: [T.bg.opacity(0.35), T.bg.opacity(0)], startPoint: .top, endPoint: .bottom)
+                        .frame(height: g.safeAreaInsets.top + 20)
                 }
-                .mask(fade)
-                .frame(height: g.safeAreaInsets.top + Self.headerHeight + 36)
+                .frame(height: h, alignment: .top)
                 .offset(y: -g.safeAreaInsets.top)
             }
             .allowsHitTesting(false)
