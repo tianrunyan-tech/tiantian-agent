@@ -42,6 +42,14 @@ enum ReminderWriter {
         var recentDiscomfort: [String]   // 最近 3 天天天说过的不舒服（来自 record_feeling 的 note）
         var memory: [String]
         var goalTitle: String
+        var activity: String   // 练什么，从目标名里去掉「每天」「工作日晚上」这类时间词，比如「燃脂训练」「跑后拉伸」
+    }
+
+    /// 「工作日晚上跑后拉伸」→「跑后拉伸」；去完是空的就叫「训练」
+    static func activity(_ title: String) -> String {
+        let p = #"^(每天|每日|工作日|周末|每周[一二三四五六日天、]*|周[一二三四五六日天、]+|[一二三四五六日]{2,})?(早上|上午|中午|下午|晚上|睡前|晨间)?"#
+        let a = title.replacingOccurrences(of: p, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+        return a.isEmpty ? "训练" : a
     }
 
     static func facts(goal g: Goal, videoIds: [String], store: AppStore, postponed: Bool, now: Date = Date()) -> Facts {
@@ -74,12 +82,14 @@ enum ReminderWriter {
             dayNumber: totalBefore + 1, streakBefore: streakBefore, streakIfDone: streakIfDone,
             milestone: milestones[streakIfDone], brokeStreak: broke,
             skippedYesterday: ydRec?.skipped == true, postponed: postponed,
-            recentFeelings: Array(feelings), recentDiscomfort: discomfort, memory: store.state.memory.map(\.fact), goalTitle: g.title)
+            recentFeelings: Array(feelings), recentDiscomfort: discomfort, memory: store.state.memory.map(\.fact), goalTitle: g.title,
+            activity: activity(g.title))
     }
 
     static func factsText(_ f: Facts) -> String {
         return """
         目标：\(f.goalTitle)
+        训练内容：\(f.activity)
         时段：\(f.period)
         练习时间：\(f.practiceTime)；minutes_until：\(f.minutesUntil)
         今天的视频：\(f.videos.count) 个，共 \(f.totalMinutes) 分钟（标题和封面在卡片上，不用复述）
@@ -117,8 +127,8 @@ enum ReminderWriter {
         let open = f.postponed
             ? "半小时到了，现在开始刚好，今天 \(f.totalMinutes) 分钟。"
             : f.minutesUntil > 0
-                ? "还有 \(f.minutesUntil) 分钟就到\(f.period)的 \(f.totalMinutes) 分钟燃脂跟练啦！"
-                : "到时间啦，\(f.period)的 \(f.totalMinutes) 分钟燃脂跟练开始！"
+                ? "还有 \(f.minutesUntil) 分钟就到\(f.period)的 \(f.totalMinutes) 分钟\(f.activity)啦！"
+                : "到时间啦，\(f.period)的 \(f.totalMinutes) 分钟\(f.activity)开始！"
         let ready = single ? "视频帮你准备好啦，" : "\(f.videos.count) 个视频已经帮你准备好了，"
         let tip: String
         if single {
