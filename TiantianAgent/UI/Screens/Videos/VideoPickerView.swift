@@ -69,6 +69,17 @@ struct VideoPickerView: View {
         .onAppear { if let goalId, picked.isEmpty { picked = store.goal(goalId)?.videoIds ?? [] } }
     }
 
+    /// 「282 万播放 · 你收藏过」：都没有就不显示
+    static func meta(_ v: Video) -> String? {
+        var parts: [String] = []
+        if let n = v.plays {
+            func fmt(_ x: Double) -> String { x >= 100 ? String(Int(x.rounded())) : String(format: "%.1f", x).replacingOccurrences(of: ".0", with: "") }
+            parts.append(n >= 100_000_000 ? "\(fmt(Double(n) / 1e8)) 亿播放" : n >= 10_000 ? "\(fmt(Double(n) / 1e4)) 万播放" : "\(n) 播放")
+        }
+        if v.fromSearch != true, Library.real.contains(where: { $0.id == v.id }) { parts.append("你收藏过") }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
     /// 一行视频：点封面 = 想看这个视频（播放）；点封面以外的地方（标题、要点、圆圈）= 选中 / 取消
     private func row(_ v: Video) -> some View {
         let on = picked.contains(v.id)
@@ -92,12 +103,16 @@ struct VideoPickerView: View {
                         // 横封面占的宽度多，标题最多 3 行，免得 B 站的长标题把一行撑得很高
                         Text(v.title).appText(15, .semibold, lineHeight: 1.45).foregroundStyle(T.ink).multilineTextAlignment(.leading)
                             .lineLimit(3)
-                        VStack(alignment: .leading, spacing: 5) {
-                            ForEach(v.reasons, id: \.self) { r in
-                                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                    Circle().fill(T.dashed).frame(width: 4, height: 4).alignmentGuide(.firstTextBaseline) { $0[.bottom] + 4 }
-                                    Text(r).font(.app(12)).foregroundStyle(T.ink2)
-                                }
+                        // 两行小字，帮天天在这一批里快速选：
+                        //   1. 区分点（模型写）：这个视频在这批里最突出的地方
+                        //   2. 客观信息（代码生成）：播放量、是不是天天收藏过的
+                        VStack(alignment: .leading, spacing: 4) {
+                            if v.coverURL != nil {
+                                if let pick = v.reasons.first { Text(pick).font(.app(13)).foregroundStyle(T.ink2) }
+                                if let meta = Self.meta(v) { Text(meta).font(.app(12)).foregroundStyle(T.muted) }
+                            } else {
+                                // 示例视频：还是原来的要点
+                                ForEach(v.reasons, id: \.self) { r in Text(r).font(.app(12)).foregroundStyle(T.ink2) }
                             }
                         }
                     }

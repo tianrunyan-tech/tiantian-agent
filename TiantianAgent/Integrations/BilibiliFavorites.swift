@@ -8,7 +8,7 @@
 //           天天用 B 站 App 扫码确认后，登录 cookie 由 URLSession 自动存进系统的 cookie 存储，App 自己不保存、不打印。
 //         - 当前账号：api.bilibili.com/x/web-interface/nav → mid
 //         - 收藏夹列表：/x/v3/fav/folder/created/list-all?up_mid=
-//         - 收藏夹内容：/x/v3/fav/resource/list?media_id=&pn=&ps=20 → 标题、封面、时长（秒）、UP 主、简介
+//         - 收藏夹内容：/x/v3/fav/resource/list?media_id=&pn=&ps=20 → 标题、封面、时长（秒）、UP 主、简介、播放量
 //         - 搜视频（收藏里没有合适的时）：/x/web-interface/wbi/search/type?search_type=video&keyword=
 //           不用登录，但要先打开一次 www.bilibili.com 拿访客 cookie（buvid3），并且带 wbi 签名（见下面 wbiSign），否则会被拦
 // 【限制】只读，不改动收藏；最多读 maxVideos 个；失效视频跳过。
@@ -180,7 +180,8 @@ enum Bilibili {
                     let intro = (m["intro"] as? String).map { String($0.prefix(120)) }
                     videos.append(Video(id: bvid, title: title, coverHex: 0xE9E4DC, minutes: max(1, Int((Double(sec) / 60).rounded())),
                                         reasons: [], short: "", url: "https://www.bilibili.com/video/\(bvid)", tags: [],
-                                        coverURL: cover, seconds: sec, upper: upper, intro: intro))
+                                        coverURL: cover, seconds: sec, upper: upper, intro: intro,
+                                        plays: (m["cnt_info"] as? [String: Any])?["play"] as? Int))
                 }
                 if (d?["has_more"] as? Bool) != true || medias.isEmpty { break }
                 pn += 1

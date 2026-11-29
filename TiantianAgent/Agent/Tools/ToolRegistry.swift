@@ -66,10 +66,13 @@ extension AgentActions {
             let q = input["query"]?.string ?? ""
             guard !q.isEmpty else { throw ToolError(message: "query 为空") }
             lastBiliSearch = Date()   // 搜失败也算搜过：不再要求先搜，避免一直重试
-            let vids: [Video]
+            var vids: [Video]
             do { vids = try await Bilibili.search(q) } catch {
                 throw ToolError(message: "B 站搜索这次没成功（\(error.localizedDescription)），不要再重试。收藏里有符合天天条件的就只给那几个；一个都没有就用一句话告诉天天收藏里没有、B 站搜索这会儿也没连上，请 TA 晚点再跟你说一声（App 不会自己再搜，不要承诺），不要给「去 B 站搜」的选项")
             }
+            // 播放量不到 1 万的先不给模型（太冷门），除非剩下的不到 3 个
+            let popular = vids.filter { ($0.plays ?? 0) >= 10_000 }
+            if popular.count >= 3 { vids = popular }
             Library.remember(vids)
             store.state.foundVideos = Library.found
             store.log("在 B 站搜了「\(q)」，找到 \(vids.count) 个视频")
@@ -94,10 +97,12 @@ extension AgentActions {
             }
             if let goalId, store.goal(goalId) == nil { throw ToolError(message: "找不到目标 \(goalId)") }
             // 模型给每个视频写的要点（真实收藏没有现成的特点），存进视频，挑选页和提醒里用
+            var usedPicks = Set<String>()
             for n in input["notes"]?.array ?? [] {
                 guard let vid = n["id"]?.string else { continue }
-                let title = Library.video(vid)?.title ?? ""
-                Library.setNotes(vid, reasons: Self.trimPoints(n["points"]?.stringArray ?? [], title: title), short: n["short"]?.string.map(Self.tidy))
+                var pick = Self.cleanPick(n["pick"]?.string ?? "", title: Library.video(vid)?.title ?? "")
+                if let p = pick, !usedPicks.insert(p).inserted { pick = nil }   // 同一批里重复的区分点没有意义
+                Library.setNotes(vid, reasons: pick.map { [$0] } ?? [], short: n["short"]?.string.map(Self.tidy))
             }
             if !Library.real.isEmpty { store.state.favVideos = Library.real }
             if !Library.found.isEmpty { store.state.foundVideos = Library.found }
@@ -296,20 +301,13 @@ extension AgentActions {
 }
 
 extension AgentActions {
-    /// 挑选页的要点：去掉时长（封面角标已有）和标题里已经说了的内容，最多 2 条
-    static func trimPoints(_ points: [String], title: String) -> [String] {
-        func norm(_ s: String) -> String { s.lowercased().filter { !$0.isWhitespace && !"·|｜-–—,，、/()（）【】".contains($0) } }
-        let t = norm(title)
-        let out = points.compactMap { p -> String? in
-            let parts = tidy(p).components(separatedBy: "·").map { $0.trimmingCharacters(in: .whitespaces) }.filter { part in
-                let n = norm(part)
-                if n.isEmpty || t.contains(n) { return false }
-                // 时长：「10 分钟」「约 10min」之类
-                if part.range(of: #"^约?\s*\d+\s*(分钟|min|分)$"#, options: [.regularExpression, .caseInsensitive]) != nil { return false }
-                return true
-            }
-            return parts.isEmpty ? nil : parts.joined(separator: " · ")
-        }
-        return Array(out.prefix(2))
+    /// 挑选页的区分点：空的、只是标题里原话的、只写了时长的都不显示
+    static func cleanPick(_ raw: String, title: String) -> String? {
+        let p = tidy(raw)
+        func norm(_ s: String) -> String { s.lowercased().filter { !$0.isWhitespace && !"·|｜-–—,，、/()（）【】。！!".contains($0) } }
+        let n = norm(p)
+        if n.isEmpty || norm(title).contains(n) { return nil }
+        if p.range(of: #"^约?\s*\d+\s*(分钟|min|分)$"#, options: [.regularExpression, .caseInsensitive]) != nil { return nil }
+        return p
     }
 }
