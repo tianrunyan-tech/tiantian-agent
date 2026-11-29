@@ -99,7 +99,7 @@ struct Cover: View {
             .overlay {
                 // 真实视频有封面图：铺满裁切；加载出来之前是底色
                 if let s = video.coverURL, let u = URL(string: s) {
-                    AsyncImage(url: u) { img in img.resizable().scaledToFill() } placeholder: { Color.clear }
+                    RemoteImage(url: u)
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -192,5 +192,60 @@ struct ColorBriefcase: View {
 struct PressableStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
+    }
+}
+
+// MARK: - 网络图片（视频封面）
+
+/// 代替 AsyncImage：AsyncImage 没有缓存、失败或被取消（列表刷新、滚动时常发生）后不会重试，封面会一直空着。
+/// 这里下载过的图存进内存缓存，再出现直接显示；失败自动重试几次。
+struct RemoteImage: View {
+    let url: URL
+    @State private var image: UIImage?
+
+    var body: some View {
+        ZStack {
+            if let image { Image(uiImage: image).resizable().scaledToFill() } else { Color.clear }
+        }
+        .task(id: url) {
+            if let hit = ImageCache.object(forKey: url as NSURL) { image = hit; return }
+            image = await ImageLoader.load(url)
+        }
+    }
+}
+
+/// 封面的内存缓存
+private let ImageCache: NSCache<NSURL, UIImage> = {
+    let c = NSCache<NSURL, UIImage>()
+    c.countLimit = 200
+    return c
+}()
+
+enum ImageLoader {
+    /// 同一张图同时只下载一次（结果卡、挑选页、详情页可能同时要同一张封面）
+    @MainActor private static var inflight: [URL: Task<UIImage?, Never>] = [:]
+
+    @MainActor static func load(_ url: URL) async -> UIImage? {
+        if let hit = ImageCache.object(forKey: url as NSURL) { return hit }
+        if let t = inflight[url] { return await t.value }
+        // 下载放在独立的 Task 里：看图的视图消失（被取消）也不会把下载一起取消，下次直接用缓存
+        let t = Task<UIImage?, Never>.detached {
+            for attempt in 0..<3 {
+                if attempt > 0 { try? await Task.sleep(nanoseconds: UInt64(attempt) * 800_000_000) }
+                var req = URLRequest(url: url, timeoutInterval: 20)
+                req.setValue("https://www.bilibili.com", forHTTPHeaderField: "Referer")
+                if let (data, resp) = try? await URLSession.shared.data(for: req),
+                   (resp as? HTTPURLResponse)?.statusCode == 200,
+                   let img = UIImage(data: data) {
+                    return img.preparingForDisplay() ?? img
+                }
+            }
+            return nil
+        }
+        inflight[url] = t
+        let img = await t.value
+        inflight[url] = nil
+        if let img { ImageCache.setObject(img, forKey: url as NSURL) }
+        return img
     }
 }
