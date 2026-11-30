@@ -232,23 +232,33 @@ extension AgentActions {
                                        extras: input["extras"]?.stringArray ?? [],
                                        checkTimes: input["check_times"]?.stringArray ?? [])
             let days = input["backfill_days"]?.int ?? 14
-            // 先找最近几天的：这里只登记，JobMonitor 调搜索服务（要几分钟），找完再单独发「已经帮你找好了…」+ 跟进卡
-            if days > 0, let i = store.state.trackings.firstIndex(where: { $0.id == t.id }) {
-                store.state.trackings[i].backfillDays = days
-                store.state.trackings[i].backfillDueAt = Date()   // 标记「正在找」，JobMonitor 下一次 tick 就开始搜
-            }
             // 确认语「混合」：第一段里「要找什么」由模型用自己的话写（summary），其余文字、加粗、分段由代码拼，保证每次格式一致
             let core = Self.tidy((input["summary"]?.string ?? "")
                 .replacingOccurrences(of: "**", with: "")
                 .trimmingCharacters(in: CharacterSet(charactersIn: " 。.，,")))
             let what = core.isEmpty ? Self.conditions(t) : core
             let summary = "好～我会帮你找" + (what.first?.isASCII == true ? " " : "") + "**\(what)**。"
-            let first = days > 0 ? "我先找最近\(Self.daysText(days))发布的岗位，找到就发给你。" : ""
-            let check = "从今天起，我会每天在**\(TimeUtil.clockList(t.checkTimes))** 检查一次，有新岗位符合条件就告诉你。"
-            let wrap = "岗位追踪已经设好了。点下方卡片，或到「目标」页，都能查看进展和岗位。想调整筛选条件或更新时间，随时跟我说～"
-            store.push(.text(role: .agent, text: [summary, first + check, wrap].joined(separator: "\n\n")))
-            showTrackingCard(t.id)
-            return ["ok": true, "tracking_id": t.id, "note": "确认语和跟进卡已显示。本轮到此结束：不要再输出任何文字。"]
+            let check = "从今天起，我会每天在**\(TimeUtil.clockList(t.checkTimes))** 检查一次，有新岗位符合条件就告诉你。想调整筛选条件或更新时间，随时跟我说～"
+            // 只说一段话、只放一张跟进卡：
+            // - 搜索服务没开（演示数据，马上有结果）：当场把最近几天的放进跟进，确认语里直接说找到几个，再放卡
+            // - 搜索服务开着（真实搜索要几分钟）：先说「去找了」，不放卡；JobMonitor 找完再发结果和跟进卡
+            if days > 0, !(await JobService.isReady()) {
+                let n = backfillJobs(t.id, days: days)
+                let found = n > 0
+                    ? "最近\(Self.daysText(days))发布的里，已经帮你找到 **\(n) 个**符合的，整理在下面的跟进卡里，点开就能查看和投递。"
+                    : "最近\(Self.daysText(days))还没有符合条件的岗位，有新发布的我第一时间告诉你。"
+                store.push(.text(role: .agent, text: [summary, found, check].joined(separator: "\n\n")))
+                showTrackingCard(t.id)
+                return ["ok": true, "tracking_id": t.id, "found": n, "note": "确认语和跟进卡已显示（已找到最近的岗位）。本轮到此结束：不要再输出任何文字。"]
+            }
+            if days > 0, let i = store.state.trackings.firstIndex(where: { $0.id == t.id }) {
+                store.state.trackings[i].backfillDays = days
+                store.state.trackings[i].backfillDueAt = Date()   // 标记「正在找」，JobMonitor 下一次 tick 就开始搜
+            }
+            let first = days > 0 ? "我先去小红书找最近\(Self.daysText(days))发布的岗位，可能要几分钟，找好了就把跟进卡发给你。" : ""
+            store.push(.text(role: .agent, text: [summary, first, check].filter { !$0.isEmpty }.joined(separator: "\n\n")))
+            if days == 0 { showTrackingCard(t.id) }
+            return ["ok": true, "tracking_id": t.id, "note": "确认语已显示\(days > 0 ? "，跟进卡等找完岗位再放" : "和跟进卡")。本轮到此结束：不要再输出任何文字。"]
 
         case "search_recent_jobs":
             guard let id = input["tracking_id"]?.string, let t = store.tracking(id) else { throw ToolError(message: "找不到跟进") }

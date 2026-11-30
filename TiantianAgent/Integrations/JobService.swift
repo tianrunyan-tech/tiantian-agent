@@ -19,6 +19,15 @@ enum JobService {
         case unavailable(String)
     }
 
+    /// 搜索服务开着、小红书也登录了：这时才走真实搜索（要几分钟）；否则直接用演示数据（马上出结果）
+    static func isReady() async -> Bool {
+        var req = URLRequest(url: base.appendingPathComponent("health"))
+        req.timeoutInterval = 3
+        guard let (data, _) = try? await URLSession.shared.data(for: req),
+              let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return false }
+        return j["logged_in"] as? Bool == true
+    }
+
     /// 搜最近 days 天发布、符合跟进条件、不在 exclude 里的岗位，最多 limit 个（按发布时间从新到旧）
     static func search(_ t: JobTracking, days: Int, exclude: [String], limit: Int) async -> Result {
         var req = URLRequest(url: base.appendingPathComponent("search"))
