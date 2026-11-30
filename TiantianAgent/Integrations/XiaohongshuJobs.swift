@@ -49,9 +49,30 @@ enum JobLibrary {
         }
     }
 
-    // MARK: - 模拟数据
+    // MARK: - 演示数据
 
-    static let posts: [JobPost] = [
+    /// 退回时用的岗位：优先用 demo_jobs.json（用 xhs-job-monitor 提前搜好的真实小红书帖子），没有才用下面的虚构示例
+    static let posts: [JobPost] = demoPosts ?? samplePosts
+
+    /// demo_jobs.json：搜索服务返回的岗位 JSON，外加 pool（backfill / fresh）和 hoursAgo（首批结果里显示「几小时前发布」）。
+    /// 发布时间按 hoursAgo 相对跟进创建时间算，不用帖子的真实时间，演示哪天跑都像刚发的。
+    static let demoPosts: [JobPost]? = {
+        guard let url = Bundle.main.url(forResource: "demo_jobs", withExtension: "json"),
+              let data = try? Data(contentsOf: url),
+              let items = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else { return nil }
+        let posts: [JobPost] = items.compactMap { item in
+            var clean = item
+            clean["publishedAt"] = nil
+            guard let d = try? JSONSerialization.data(withJSONObject: clean),
+                  var p = try? JSONDecoder().decode(JobPost.self, from: d) else { return nil }
+            if item["pool"] as? String == "fresh" { p.pool = .fresh }
+            else { p.pool = .backfill(hoursAgo: item["hoursAgo"] as? Int ?? 24) }
+            return p
+        }
+        return posts.isEmpty ? nil : posts
+    }()
+
+    static let samplePosts: [JobPost] = [
         // —— 最近一周就有的帖子 ——
         JobPost(id: "n01", company: "星河智能", title: "AI 产品经理 · AIGC 方向", city: "上海", type: "校招", grade: "26 届", role: "产品",
                 directions: ["AIGC"],
