@@ -150,8 +150,8 @@ extension AgentActions {
             let plan = try Self.parsePlan(input["plan"])
             let g = try createGoal(title: input["title"]?.string, days: input["days"]?.intArray ?? [],
                                    time: input["time"]?.string ?? "", videoIds: input["video_ids"]?.stringArray ?? [],
-                                   // 2 个及以下视频不问「怎么练」，固定每次一个轮着来
-                                   mode: (input["video_ids"]?.stringArray?.count ?? 0) <= 2 ? .rotate
+                                   // 只有 1 个视频无所谓怎么练；2 个及以上按天天的选择（每次全练 / 轮换）
+                                   mode: (input["video_ids"]?.stringArray?.count ?? 0) <= 1 ? .rotate
                                        : TrainMode(rawValue: input["mode"]?.string ?? "") ?? .rotate,
                                    summary: input["summary"]?.string, plan: plan)
             // 定稿的确认语：从哪天开始、哪几天、几点练、提前几分钟叫

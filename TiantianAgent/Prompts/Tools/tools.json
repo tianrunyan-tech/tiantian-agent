@@ -286,7 +286,7 @@
               "rotate",
               "all"
             ],
-            "description": "rotate：每次练一个，轮换；all：每次全部连着练"
+            "description": "rotate：轮换着练，每次练一个；all：每次把选的视频全部练完。选了 2 个及以上视频时按天天在「这 N 个视频想怎么练？」里的回答填"
           },
           "summary": {
             "type": "string",

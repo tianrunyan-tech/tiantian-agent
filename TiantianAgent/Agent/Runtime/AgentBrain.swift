@@ -38,7 +38,8 @@ final class AgentBrain {
     }
 
     func onVideosPicked(_ ids: [String], goalId: String?) async {
-        let list = ids.compactMap(Library.video).map { "\($0.id)「\($0.title)」" }.joined(separator: "；")
+        // 带上时长：选了多个时要问「每次都练完（共约多少分钟）还是轮换」
+        let list = ids.compactMap(Library.video).map { "\($0.id)「\($0.title)」（\($0.minutes) 分钟）" }.joined(separator: "；")
         if let goalId, let g = store.goal(goalId) {
             await run("【App 事件】用户在挑选页给目标「\(g.title)」(goal_id=\(goalId)) 重新选了 \(ids.count) 个视频，App 已经替换好：\(list)。简单确认一下并显示目标卡。")
         } else {
