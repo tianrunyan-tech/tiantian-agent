@@ -11,9 +11,8 @@ import Foundation
 
 extension AgentActions {
 
-    static func defaultTitle(days: [Int], time: String) -> String {
-        "\(TimeUtil.daysLabel(days))\(TimeUtil.period(TimeUtil.split(time).h))燃脂训练"
-    }
+    /// 没起名时的默认目标名：只写练什么，不写哪几天、几点（目标卡上另外显示，而且会变）
+    static func defaultTitle(days: [Int], time: String) -> String { "燃脂训练" }
 
     func createGoal(title: String?, days: [Int], time: String, videoIds: [String], mode: TrainMode, summary: String? = nil, plan: [PlanGroup]? = nil) throws -> Goal {
         // 分天计划：哪几天、哪些视频都从各组合起来，不用模型另外传
