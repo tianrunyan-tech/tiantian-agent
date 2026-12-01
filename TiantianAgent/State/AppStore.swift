@@ -37,14 +37,16 @@ final class AppStore: ObservableObject {
     @Published var path: [Route] = []
     @Published var toast: String?
     @Published var approval: Approval?
-    /// 输入框上方引用的计划（J6：从跟进详情点「修改计划」回到对话，输入框上方引用这条跟进）
+    /// 输入框上方引用的计划（J6：从跟进详情 / 健身目标详情点「修改计划」回到对话，输入框上方引用这条计划）
     @Published var quote: PlanQuote?
     /// 天天在岗位卡上点了「不合适」、App 问了原因，还没回答：这段时间不推新岗位，免得插在问题和回答中间。
     /// 天天发了任何消息就清掉；最多等 JobMonitorTiming.reasonWait。
     var awaitingRejectReasonSince: Date?
 
     struct PlanQuote: Equatable {
-        let trackingId: String
+        enum Kind: Equatable { case tracking, goal }
+        let kind: Kind
+        let id: String
         let title: String
     }
 

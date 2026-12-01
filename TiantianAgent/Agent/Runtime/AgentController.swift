@@ -35,7 +35,8 @@ final class AgentController: ObservableObject {
         // 输入框上方引用了计划：对话里只显示天天的原话，交给 Agent 时带上引用的是哪条跟进
         if let q = store.quote {
             store.quote = nil
-            Task { await brain.onUserText("【引用】天天引用了跟进「\(q.title)」(tracking_id=\(q.trackingId)) 来修改计划，TA 说：\(t)") }
+            let ref = q.kind == .goal ? "健身目标「\(q.title)」(goal_id=\(q.id))" : "跟进「\(q.title)」(tracking_id=\(q.id))"
+            Task { await brain.onUserText("【引用】天天引用了\(ref) 来修改计划，TA 说：\(t)") }
         } else {
             Task { await brain.onUserText(t) }
         }
@@ -140,17 +141,19 @@ final class AgentController: ObservableObject {
         Task { await brain.onPlanPicked(groups) }
     }
 
+    /// 健身目标详情页的「修改计划」：和跟进一样，回到对话，输入框上方引用这个目标，等天天自己说想怎么改（不自动发消息）
     func requestModify(_ goalId: String) {
+        guard let g = store.goal(goalId) else { return }
+        store.quote = .init(kind: .goal, id: goalId, title: g.title)
         store.path = []
         store.tab = .chat
-        Task { await brain.onModifyRequested(goalId: goalId) }
     }
 
     /// 跟进详情页的「修改计划」（J6）：回到对话，输入框上方引用这条跟进，等天天自己说想怎么改。
     /// 不自动发消息；天天发出的下一条消息会带上这条引用交给 Agent。
     func requestModify(tracking id: String) {
         guard let t = store.tracking(id) else { return }
-        store.quote = .init(trackingId: id, title: t.title)
+        store.quote = .init(kind: .tracking, id: id, title: t.title)
         store.path = []
         store.tab = .chat
     }

@@ -124,6 +124,7 @@ struct Cover: View {
 
 /// 彩色哑铃（目标卡）
 struct ColorDumbbell: View {
+    var size: CGFloat = 42
     var body: some View {
         Canvas { ctx, size in
             let s = size.width / 40
@@ -144,7 +145,7 @@ struct ColorDumbbell: View {
             ctx.fill(r(27.2, 11, 1.6, 9, 0.8), with: .color(.white.opacity(0.55)))
             ctx.fill(r(14, 18.2, 11, 1.3, 0.65), with: .color(.white.opacity(0.45)))
         }
-        .frame(width: 42, height: 42)
+        .frame(width: size, height: size)
     }
 }
 

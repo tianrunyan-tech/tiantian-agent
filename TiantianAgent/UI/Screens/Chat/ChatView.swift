@@ -164,7 +164,7 @@ struct Composer: View {
     private var inputRow: some View {
         HStack(spacing: 0) {
             iconButton("voice", label: "按住说话") { store.showToast("语音输入下一版接入") }
-            TextField(store.quote == nil ? "发消息或按住说话…" : "比如：再加上杭州", text: $text, axis: .vertical)
+            TextField(store.quote == nil ? "发消息或按住说话…" : store.quote?.kind == .goal ? "比如：改成早上 7 点练" : "比如：再加上杭州", text: $text, axis: .vertical)
                 .font(.app(15))
                 .foregroundStyle(T.ink)
                 .lineLimit(1...4)
@@ -192,7 +192,10 @@ struct Composer: View {
     /// J6：输入框上方的引用条「修改计划 · 跟进 XX 机会」，右侧 ✕ 取消引用
     private func quoteChip(_ q: AppStore.PlanQuote) -> some View {
         HStack(spacing: 10) {
-            ColorBriefcase(size: 36).padding(.leading, -2)
+            Group {
+                if q.kind == .goal { ColorDumbbell(size: 36) } else { ColorBriefcase(size: 36) }
+            }
+            .padding(.leading, -2)
             VStack(alignment: .leading, spacing: 1) {
                 Text("修改计划").font(.app(12)).foregroundStyle(T.muted)
                 Text(q.title).font(.app(15, .semibold)).foregroundStyle(T.ink).lineLimit(1)
