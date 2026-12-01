@@ -161,9 +161,11 @@ extension AgentActions {
                 // 分天计划：说清楚哪几天练什么，例如「周一、三、五燃脂，周二、四、六练腰腹」
                 // 加粗的是安排本身（哪几天练什么、几点练），「明天起」不加粗
                 let which = plan.map { "**\(TimeUtil.shortDays($0.days))\($0.label)**" }.joined(separator: "，")
-                say("建好啦～从\(start)起，\(which)，都是**\(TimeUtil.period(h)) \(TimeUtil.spoken(g.time, withPeriod: false))**练。我会提前 \(TimeUtil.remindLead) 分钟在这里叫你，把当天要练的视频直接发给你。")
+                say("建好啦～从\(start)起，\(which)，都是**\(TimeUtil.period(h)) \(TimeUtil.spoken(g.time, withPeriod: false))**练。我会提前 \(TimeUtil.remindLead) 分钟在这里叫你，把当天要练的视频直接发给你。"
+                    + Self.assumptionLine(input["assumption"]?.string))
             } else {
-                say("建好啦～从**\(start)起，\(TimeUtil.daysLabel(g.days))\(TimeUtil.period(h)) \(TimeUtil.spoken(g.time, withPeriod: false))**练，我会提前 \(TimeUtil.remindLead) 分钟在这里叫你，把当天要练的视频直接发给你。")
+                say("建好啦～从**\(start)起，\(TimeUtil.daysLabel(g.days))\(TimeUtil.period(h)) \(TimeUtil.spoken(g.time, withPeriod: false))**练，我会提前 \(TimeUtil.remindLead) 分钟在这里叫你，把当天要练的视频直接发给你。"
+                    + Self.assumptionLine(input["assumption"]?.string))
             }
             showGoalCard(g.id)
             return ["ok": true, "goal_id": g.id, "title": g.title, "first_practice_date": g.startDate,
@@ -363,5 +365,13 @@ extension AgentActions {
             }
             return PlanGroup(label: label, days: days.sorted(), videoIds: ids)
         }
+    }
+}
+
+extension AgentActions {
+    /// 模型替天天定了的地方（推断的 / 用了默认值的），另起一行接在确认语后面，方便天天改
+    static func assumptionLine(_ raw: String?) -> String {
+        let t = tidy((raw ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+        return t.isEmpty ? "" : "\n" + t
     }
 }
