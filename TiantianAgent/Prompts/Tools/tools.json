@@ -446,6 +446,25 @@
   {
     "type": "function",
     "function": {
+      "name": "remind_now",
+      "description": "马上发一张到点提醒卡：带今天要练的视频（分天计划就是今天那组，休息日用下一组）和打卡，文案 App 自己写。天天说「现在提醒我」「提醒我去练一下」「我现在就想练」时用。调用后本轮结束，你不要说话。",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "goal_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "goal_id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  {
+    "type": "function",
+    "function": {
       "name": "show_goal_card",
       "description": "在对话里显示某个目标的卡片，用户点开能看详情和打卡记录。",
       "parameters": {

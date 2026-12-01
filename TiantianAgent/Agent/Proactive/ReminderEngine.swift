@@ -16,6 +16,10 @@ extension AgentController {
     func todaysVideos(_ g: Goal, on date: Date = Date()) -> [String] {
         // 分天计划：今天是哪一组，就推那一组的视频（一组里的全部练）
         if let group = g.planGroup(on: TimeUtil.weekday(date)) { return group.videoIds }
+        // 今天是休息日（天天又让现在提醒）：用接下来最近的那组
+        if g.plan != nil {
+            for i in 1...7 { if let group = g.planGroup(on: TimeUtil.weekday(TimeUtil.addDays(date, i))) { return group.videoIds } }
+        }
         if g.mode == .all || g.videoIds.count <= 1 { return g.videoIds }
         let days = TimeUtil.cal.dateComponents([.day], from: TimeUtil.date(g.createdAt), to: TimeUtil.cal.startOfDay(for: date)).day ?? 0
         let n = g.videoIds.count
@@ -23,11 +27,13 @@ extension AgentController {
     }
 
     /// 到点提醒：文案由模型按提醒专用 prompt 现写（见 ReminderWriter），失败就用模板
-    func pushReminder(_ goalId: String, postponed: Bool = false) {
+    func pushReminder(_ goalId: String, postponed: Bool = false, requestedNow: Bool = false) {
         guard let g = store.goal(goalId) else { return }
         let now = Date()
         let ids = todaysVideos(g, on: now)
-        let facts = ReminderWriter.facts(goal: g, videoIds: ids, store: store, postponed: postponed, now: now)
+        var facts = ReminderWriter.facts(goal: g, videoIds: ids, store: store, postponed: postponed, requestedNow: requestedNow, now: now)
+        // 分天计划在休息日被要求提醒：按推的那组说练什么
+        if requestedNow, let plan = g.plan, let group = plan.first(where: { $0.videoIds == ids }) { facts.activity = group.label }
         Task {
             store.typing = true
             let body = await ReminderWriter.write(facts)

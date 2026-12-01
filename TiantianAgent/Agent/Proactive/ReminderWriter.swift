@@ -42,6 +42,8 @@ enum ReminderWriter {
         var recentDiscomfort: [String]   // 最近 3 天天天说过的不舒服（来自 record_feeling 的 note）
         var memory: [String]
         var goalTitle: String
+        /// 天天在对话里说「现在提醒我」：马上发，不说「还有 N 分钟」
+        var requestedNow = false
         var activity: String   // 练什么，从目标名里去掉「每天」「工作日晚上」这类时间词，比如「燃脂训练」「跑后拉伸」
     }
 
@@ -52,7 +54,7 @@ enum ReminderWriter {
         return a.isEmpty ? "训练" : a
     }
 
-    static func facts(goal g: Goal, videoIds: [String], store: AppStore, postponed: Bool, now: Date = Date()) -> Facts {
+    static func facts(goal g: Goal, videoIds: [String], store: AppStore, postponed: Bool, requestedNow: Bool = false, now: Date = Date()) -> Facts {
         let rec = store.records(g.id)
         let today = TimeUtil.key(now)
         let yesterday = TimeUtil.addDays(now, -1)
@@ -67,7 +69,7 @@ enum ReminderWriter {
         let period = ph < 11 ? "今早" : ph < 13 ? "中午" : ph < 18 ? "下午" : "今晚"
         let (pH, pM) = TimeUtil.split(g.time)
         let nowMin = TimeUtil.cal.component(.hour, from: now) * 60 + TimeUtil.cal.component(.minute, from: now)
-        let minutesUntil = postponed ? 0 : pH * 60 + pM - nowMin
+        let minutesUntil = postponed || requestedNow ? 0 : pH * 60 + pM - nowMin
         let vids = videoIds.compactMap(Library.video)
         let feelings = rec.keys.sorted(by: >).compactMap { rec[$0]?.feeling }.prefix(3)
         // 只看最近 3 天亲口说过的不舒服；长期记忆里的「膝盖不太好」不算「最近不舒服」
@@ -83,6 +85,7 @@ enum ReminderWriter {
             milestone: milestones[streakIfDone], brokeStreak: broke,
             skippedYesterday: ydRec?.skipped == true, postponed: postponed,
             recentFeelings: Array(feelings), recentDiscomfort: discomfort, memory: store.state.memory.map(\.fact), goalTitle: g.title,
+            requestedNow: requestedNow,
             // 分天计划按今天这组说（「燃脂」「练腰腹」），不说整个计划名
             activity: g.planGroup(on: TimeUtil.weekday(now))?.label ?? activity(g.title))
     }
@@ -102,6 +105,7 @@ enum ReminderWriter {
         broke_streak：\(f.brokeStreak)
         skipped_yesterday：\(f.skippedYesterday)
         postponed：\(f.postponed)
+        requested_now：\(f.requestedNow)
         最近的训练感受：\(f.recentFeelings.isEmpty ? "暂无" : f.recentFeelings.joined(separator: "、"))
         最近 3 天说过的不舒服：\(f.recentDiscomfort.isEmpty ? "无" : f.recentDiscomfort.joined(separator: "；"))
         关于天天的记忆：\(f.memory.isEmpty ? "暂无" : f.memory.joined(separator: "；"))
@@ -125,7 +129,9 @@ enum ReminderWriter {
     /// 兜底模板（网络失败或超时时用）：同样的结构，数字全部来自数据
     static func fallback(_ f: Facts) -> String {
         let single = f.videos.count == 1
-        let open = f.postponed
+        let open = f.requestedNow
+            ? "好～今天练\(f.activity)，一共 \(f.totalMinutes) 分钟。"
+            : f.postponed
             ? "半小时到了，现在开始刚好，今天 \(f.totalMinutes) 分钟。"
             : f.minutesUntil > 0
                 ? "还有 \(f.minutesUntil) 分钟就到\(f.period)的 \(f.totalMinutes) 分钟\(f.activity)啦！"

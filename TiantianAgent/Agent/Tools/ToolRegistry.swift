@@ -24,7 +24,7 @@ enum ToolDefs {
     /// 终结类工具：放出一张需要天天操作的卡片，卡片前的话由工具按定稿文案自己说。
     /// 执行后本轮立刻结束（AgentBrain 不再请求模型），等天天操作后以【App 事件】继续。
     static let endsTurn: Set<String> = ["show_connect_card", "show_video_results", "ask_questions", "create_goal",
-                                         "create_job_tracking", "search_recent_jobs", "record_job_feedback"]
+                                         "create_job_tracking", "search_recent_jobs", "record_job_feedback", "remind_now"]
 }
 
 extension AgentActions {
@@ -192,6 +192,11 @@ extension AgentActions {
             }
             let g = try deleteGoal(id)
             return ["ok": true, "deleted": g.title]
+
+        case "remind_now":
+            guard let id = input["goal_id"]?.string, store.goal(id) != nil else { throw ToolError(message: "找不到目标，先建目标") }
+            remindNow?(id)
+            return ["ok": true, "note": "提醒卡正在发出（带今天要练的视频和打卡）。本轮到此结束：不要再输出任何文字。"]
 
         case "show_goal_card":
             guard let id = input["goal_id"]?.string, store.goal(id) != nil else { throw ToolError(message: "找不到目标") }

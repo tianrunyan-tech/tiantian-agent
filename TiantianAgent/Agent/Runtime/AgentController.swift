@@ -22,6 +22,7 @@ final class AgentController: ObservableObject {
     init(store: AppStore) {
         self.store = store
         self.actions = AgentActions(store: store)
+        actions.remindNow = { [weak self] id in self?.pushReminder(id, requestedNow: true) }
     }
 
     // MARK: 对话

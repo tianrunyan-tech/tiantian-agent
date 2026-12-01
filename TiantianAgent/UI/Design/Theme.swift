@@ -229,10 +229,13 @@ enum ImageLoader {
         if let hit = ImageCache.object(forKey: url as NSURL) { return hit }
         if let t = inflight[url] { return await t.value }
         // 下载放在独立的 Task 里：看图的视图消失（被取消）也不会把下载一起取消，下次直接用缓存
+        // B 站封面原图可能有 3000 多像素宽、几百 KB；要 480×270 的缩略图（二十几 KB），快很多
+        let fetchURL = url.host?.hasSuffix("hdslb.com") == true && !url.path.contains("@")
+            ? URL(string: url.absoluteString + "@480w_270h_1c.jpg") ?? url : url
         let t = Task<UIImage?, Never>.detached {
             for attempt in 0..<3 {
                 if attempt > 0 { try? await Task.sleep(nanoseconds: UInt64(attempt) * 800_000_000) }
-                var req = URLRequest(url: url, timeoutInterval: 20)
+                var req = URLRequest(url: fetchURL, timeoutInterval: 20)
                 req.setValue("https://www.bilibili.com", forHTTPHeaderField: "Referer")
                 if let (data, resp) = try? await URLSession.shared.data(for: req),
                    (resp as? HTTPURLResponse)?.statusCode == 200,
