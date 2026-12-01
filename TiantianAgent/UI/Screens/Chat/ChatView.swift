@@ -156,9 +156,14 @@ struct Composer: View {
         .padding(.vertical, 8)
         .background(T.bg)
         .animation(.easeOut(duration: 0.2), value: store.quote)
-        // 从跟进详情点「修改计划」回来：直接弹出键盘，等天天说想怎么改
-        .onChange(of: store.quote) { _, q in if q != nil { focused = true } }
-        .onAppear { if store.quote != nil { focused = true } }
+        // 从详情页点「修改计划」回来：弹出键盘，等天天说想怎么改。
+        // 要等返回动画和切换到对话页结束再弹：动画中途就弹键盘，输入框不会跟着键盘上移，被整个挡住
+        .onChange(of: store.quote) { _, q in if q != nil { focusSoon() } }
+        .onAppear { if store.quote != nil { focusSoon() } }
+    }
+
+    private func focusSoon() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { if store.quote != nil { focused = true } }
     }
 
     private var inputRow: some View {
